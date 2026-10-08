@@ -139,6 +139,8 @@ where
         reference: &[Feature],
         cohort: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError> {
+        self.check_duplicate_ids(cohort)?;
+
         cohort
             .par_iter()
             .map(|individual| {
