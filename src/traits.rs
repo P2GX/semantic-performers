@@ -11,7 +11,7 @@ pub trait ComputeCohortSimilarity<Indiv> {
 }
 
 pub trait ComputeReferenceSimilarity<Indiv> {
-    fn similarity(
+    fn reference_similarity(
         &self,
         reference: &Indiv,
         cohort: &[Indiv],

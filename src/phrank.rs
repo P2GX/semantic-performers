@@ -162,7 +162,7 @@ where
     O: GetAncestorIDs<TermID = Term> + Sync,
     Term: Hash + Eq + Sync + Debug,
 {
-    fn similarity(
+    fn reference_similarity(
         &self,
         reference: &Indiv,
         cohort: &[Indiv],
