@@ -2,8 +2,12 @@ use crate::error::SemperError;
 use crate::sim_matrix::SimMatrix;
 use std::collections::HashMap;
 
-pub trait ComputePairSimilarity<Indiv> {
-    fn pair_similarity(&self, terms_a: &Indiv, terms_b: &Indiv) -> Result<f64, SemperError>;
+pub trait ComputePairSimilarity<Feature> {
+    fn pair_similarity(
+        &self,
+        features_a: &[Feature],
+        features_b: &[Feature],
+    ) -> Result<f64, SemperError>;
 }
 
 pub trait ComputeCohortSimilarity<Indiv> {
@@ -33,21 +37,31 @@ pub trait GetTermIDs {
     fn terms(&self) -> &[Self::TermID];
 }
 
-// TODO: Seems not really need
-// pub trait GetTermID {
-//     fn term_id(&self) -> &str;
-// }
+pub trait GetFeatures {
+    type Feature: GetTermID;
+    fn features(&self) -> &[Self::Feature];
+}
 
-// impl<Term: GetTermID + Clone> GetTermID for Cow<'_, Term> {
-//     fn term_id(&self) -> &str {
-//         (**self).term_id()
-//     }
-// }
-// impl<T: GetTermID + ?Sized> GetTermID for &T {
-//     fn term_id(&self) -> &str {
-//         (**self).term_id()
-//     }
-// }
+pub trait GetTermID {
+    type TermID: ?Sized;
+
+    fn term_id(&self) -> &Self::TermID;
+}
+
+impl<T: GetTermID + ?Sized> GetTermID for &T {
+    type TermID = T::TermID;
+
+    fn term_id(&self) -> &T::TermID {
+        (**self).term_id()
+    }
+}
+
+impl<T: GetFeatures + ?Sized> GetFeatures for &T {
+    type Feature = T::Feature;
+    fn features(&self) -> &[Self::Feature] {
+        (**self).features()
+    }
+}
 
 pub trait IsExcluded {
     fn is_excluded(&self) -> bool;

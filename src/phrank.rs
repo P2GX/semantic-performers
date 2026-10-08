@@ -3,8 +3,8 @@ use crate::ic::{ConditionalIC, InformationContent};
 use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
 use crate::sim_matrix::SimMatrix;
 use crate::traits::{
-    ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetTermIDs,
-    IdentifyIndividual,
+    ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
+    GetTermID, GetTermIDs, IdentifyIndividual,
 };
 use itertools::Itertools;
 use rayon::iter::IntoParallelRefIterator;
@@ -31,7 +31,7 @@ impl<O, TermID> Phrank<O, TermID> {
 
     fn single_closure<'i>(
         &'i self,
-        term_ids: &'i [TermID],
+        term_ids: &'i [&TermID],
     ) -> Result<HashSet<&'i TermID>, SemperError>
     where
         TermID: Eq + Hash,
@@ -66,19 +66,22 @@ impl<O, TermID> Phrank<O, TermID> {
     }
 }
 
-impl<TermID, O, Indiv> ComputePairSimilarity<Indiv> for Phrank<O, TermID>
+impl<TermID, O, Feature> ComputePairSimilarity<Feature> for Phrank<O, TermID>
 where
-    Indiv: GetTermIDs<TermID = TermID>,
+    Feature: GetTermID<TermID = TermID>,
     TermID: Debug + Eq + Hash,
     O: GetAncestorIDs<TermID = TermID>,
 {
     fn pair_similarity(
         &self,
-        individual_a: &Indiv,
-        individual_b: &Indiv,
+        features_a: &[Feature],
+        features_b: &[Feature],
     ) -> Result<f64, SemperError> {
-        let closure_a: HashSet<&TermID> = self.single_closure(individual_a.terms())?;
-        let closure_b: HashSet<&TermID> = self.single_closure(individual_b.terms())?;
+        let term_ids_a: Vec<&TermID> = features_a.iter().map(|feature| feature.term_id()).collect();
+        let term_ids_b: Vec<&TermID> = features_b.iter().map(|feature| feature.term_id()).collect();
+
+        let closure_a: HashSet<&TermID> = self.single_closure(term_ids_a.as_slice())?;
+        let closure_b: HashSet<&TermID> = self.single_closure(term_ids_b.as_slice())?;
 
         closure_a
             .intersection(&closure_b)
@@ -95,7 +98,8 @@ where
 
 impl<Indiv, O, TermID> ComputeCohortSimilarity<Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + Sync,
+    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + GetFeatures + Sync,
+    Indiv::Feature: GetTermID<TermID = TermID>,
     O: GetAncestorIDs<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Debug,
 {
@@ -107,7 +111,8 @@ where
         let results: Vec<(&str, &str, f64)> = product
             .par_iter()
             .map(|&[individual_a, individual_b]| {
-                let similarity = self.pair_similarity(individual_a, individual_b)?;
+                let similarity =
+                    self.pair_similarity(individual_a.features(), individual_b.features())?;
                 Ok((
                     individual_a.individual_id(),
                     individual_b.individual_id(),
@@ -127,7 +132,8 @@ where
 
 impl<Indiv, O, TermID> ComputeReferenceSimilarity<Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + Sync,
+    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + GetFeatures + Sync,
+    Indiv::Feature: GetTermID<TermID = TermID>,
     O: GetAncestorIDs<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Debug,
 {
@@ -141,7 +147,8 @@ where
         cohort
             .par_iter()
             .map(|individual| {
-                let similarity = self.pair_similarity(reference, individual)?;
+                let similarity =
+                    self.pair_similarity(reference.features(), individual.features())?;
                 Ok((individual.individual_id().to_string(), similarity))
             })
             .collect()
