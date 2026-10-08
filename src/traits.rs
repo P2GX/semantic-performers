@@ -28,9 +28,9 @@ impl<T: IdentifyIndividual + ?Sized> IdentifyIndividual for &T {
     }
 }
 
-pub trait GetTerms {
-    type Term;
-    fn terms(&self) -> &[Self::Term];
+pub trait GetTermIDs {
+    type TermID;
+    fn terms(&self) -> &[Self::TermID];
 }
 
 // TODO: Seems not really need

@@ -2,7 +2,7 @@ use crate::error::SemperError;
 use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
 use crate::sim_matrix::SimMatrix;
 use crate::traits::{
-    ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetTerms,
+    ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetTermIDs,
     IdentifyIndividual,
 };
 use itertools::Itertools;
@@ -34,9 +34,9 @@ impl<O, TermID> Phrank<O, TermID> {
         individual: &'i Indiv,
     ) -> Result<HashSet<&'i TermID>, SemperError>
     where
-        Indiv: GetTerms<Term = TermID>,
+        Indiv: GetTermIDs<TermID = TermID>,
         TermID: Eq + Hash + Clone,
-        O: GetAncestorIDs<Term = TermID>,
+        O: GetAncestorIDs<TermID = TermID>,
     {
         let mut closure: HashSet<&TermID> = HashSet::new();
         for feature_id in individual.terms() {
@@ -54,9 +54,9 @@ impl<O, TermID> Phrank<O, TermID> {
         cohort: &'i [Indiv],
     ) -> Result<Vec<HashSet<&'i TermID>>, SemperError>
     where
-        Indiv: GetTerms<Term = TermID>,
+        Indiv: GetTermIDs<TermID = TermID>,
         TermID: Eq + Hash + Clone,
-        O: GetAncestorIDs<Term = TermID>,
+        O: GetAncestorIDs<TermID = TermID>,
     {
         let mut closures = Vec::with_capacity(cohort.len());
 
@@ -92,13 +92,13 @@ where
         terms_a: &[&TermID],
         terms_b: &[&TermID],
     ) -> Result<f64, SemperError> {
-        let closure_a: HashSet<&&TermID> = terms_a.iter().collect();
-        let closure_b: HashSet<&&TermID> = terms_b.iter().collect();
+        let closure_a: HashSet<&TermID> = terms_a.iter().cloned().collect();
+        let closure_b: HashSet<&TermID> = terms_b.iter().cloned().collect();
 
         closure_a
             .intersection(&closure_b)
             .map(|key| {
-                if let Some(&information_content) = self.ic.get(*key) {
+                if let Some(&information_content) = self.ic.get(key) {
                     Ok(information_content)
                 } else {
                     Err(SemperError::MissingInformationContent(format!("{key:?}")))
@@ -110,8 +110,8 @@ where
 
 impl<Indiv, O, TermID> ComputeCohortSimilarity<Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetTerms<Term = TermID> + Sync,
-    O: GetAncestorIDs<Term = TermID> + Sync,
+    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + Sync,
+    O: GetAncestorIDs<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Clone + Debug,
 {
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
@@ -166,9 +166,9 @@ where
 
 impl<'i, Indiv, O, Term> ComputeReferenceSimilarity<Indiv> for Phrank<O, Term>
 where
-    Indiv: IdentifyIndividual + GetTerms<Term = Term> + Sync + 'i,
-    &'i Indiv: IdentifyIndividual + GetTerms<Term = Term>,
-    O: GetAncestorIDs<Term = Term> + Sync,
+    Indiv: IdentifyIndividual + GetTermIDs<TermID = Term> + Sync + 'i,
+    &'i Indiv: IdentifyIndividual + GetTermIDs<TermID = Term>,
+    O: GetAncestorIDs<TermID = Term> + Sync,
     Term: Hash + Eq + Copy + Sync + Debug,
 {
     fn similarity(

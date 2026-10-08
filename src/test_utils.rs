@@ -46,7 +46,7 @@ impl MockOntology {
 }
 
 impl GetAncestorIDs for MockOntology {
-    type Term = String;
+    type TermID = String;
 
     fn get_ancestor_ids(&self, id: &String) -> Result<Vec<&String>, OntologyError> {
         Ok(Self::transitive_closure(&self.ancestors, id))

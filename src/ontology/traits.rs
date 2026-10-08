@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub trait GetAncestorIDs {
-    type Term;
-    fn get_ancestor_ids(&self, id: &Self::Term) -> Result<Vec<&Self::Term>, OntologyError>;
+    type TermID;
+    fn get_ancestor_ids(&self, id: &Self::TermID) -> Result<Vec<&Self::TermID>, OntologyError>;
 }
 
 pub trait TryIntoOntology<Ontology> {
