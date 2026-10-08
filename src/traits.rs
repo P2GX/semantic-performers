@@ -1,12 +1,6 @@
 use crate::error::SemperError;
 use crate::sim_matrix::SimMatrix;
-use std::borrow::Cow;
 use std::collections::HashMap;
-
-pub trait GetAncestorIDs {
-    type Term: GetTermID;
-    fn get_ancestor_ids(&self, id: &Self::Term) -> Result<Vec<Self::Term>, SemperError>;
-}
 
 pub trait ComputePairSimilarity<Term> {
     fn pair_similarity(&self, terms_a: &[Term], terms_b: &[Term]) -> Result<f64, SemperError>;
@@ -35,24 +29,25 @@ impl<T: IdentifyIndividual + ?Sized> IdentifyIndividual for &T {
 }
 
 pub trait GetTerms {
-    type Term: GetTermID;
+    type Term;
     fn terms(&self) -> &[Self::Term];
 }
 
-pub trait GetTermID {
-    fn term_id(&self) -> &str;
-}
+// TODO: Seems not really need
+// pub trait GetTermID {
+//     fn term_id(&self) -> &str;
+// }
 
-impl<Term: GetTermID + Clone> GetTermID for Cow<'_, Term> {
-    fn term_id(&self) -> &str {
-        (**self).term_id()
-    }
-}
-impl<T: GetTermID + ?Sized> GetTermID for &T {
-    fn term_id(&self) -> &str {
-        (**self).term_id()
-    }
-}
+// impl<Term: GetTermID + Clone> GetTermID for Cow<'_, Term> {
+//     fn term_id(&self) -> &str {
+//         (**self).term_id()
+//     }
+// }
+// impl<T: GetTermID + ?Sized> GetTermID for &T {
+//     fn term_id(&self) -> &str {
+//         (**self).term_id()
+//     }
+// }
 
 pub trait GetExclusion {
     fn is_exclusion(&self) -> bool;
