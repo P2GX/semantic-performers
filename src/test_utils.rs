@@ -1,23 +1,109 @@
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::GetAncestorIDs;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-#[derive(Default)]
+/// Edges (parent, child) of the default letter ontology.
+///
+/// ```text
+///             A                K        M
+///           /   \              |    (isolated)
+///          B     C             L
+///         / \   / \
+///        D   E F   G
+///         \ / \ /
+///          H   I
+///          |
+///          J
+/// ```
+///
+/// | Case                               | Terms            |
+/// |------------------------------------|------------------|
+/// | Root, no ancestors                 | A, K             |
+/// | Single parent                      | B, C, D, L       |
+/// | Siblings                           | B/C, D/E, F/G    |
+/// | Diamond (B reached twice)          | H via D and E    |
+/// | Parents in different branches      | I via E and F    |
+/// | Deep chain (4 levels)              | J -> H -> D/E -> B -> A |
+/// | Second, disconnected component     | K -> L           |
+/// | Isolated term (no edges)           | M                |
+/// | Leaves                             | G, I, J, L, M    |
+pub(crate) const LETTER_EDGES: &[(&str, &str)] = &[
+    ("A", "B"),
+    ("A", "C"),
+    ("B", "D"),
+    ("B", "E"),
+    ("C", "F"),
+    ("C", "G"),
+    ("D", "H"),
+    ("E", "H"),
+    ("E", "I"),
+    ("F", "I"),
+    ("H", "J"),
+    ("K", "L"),
+];
+
+/// Terms that exist in the default ontology but have no relations.
+pub(crate) const LETTER_ISOLATED: &[&str] = &["M"];
+
+#[derive(Debug, Clone)]
 pub(crate) struct MockOntology {
-    ancestors: HashMap<String, Vec<String>>,
+    terms: BTreeSet<String>,
+    parents: HashMap<String, Vec<String>>,
     children: HashMap<String, Vec<String>>,
 }
 
+impl Default for MockOntology {
+    fn default() -> Self {
+        let mut ontology = Self::from_edges(LETTER_EDGES);
+        for term in LETTER_ISOLATED {
+            ontology.add_term(term);
+        }
+        ontology
+    }
+}
+
 impl MockOntology {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(
+        terms: BTreeSet<String>,
+        parents: HashMap<String, Vec<String>>,
+        children: HashMap<String, Vec<String>>,
+    ) -> Self {
+        Self {
+            terms,
+            parents,
+            children,
+        }
+    }
+
+    pub fn empty() -> Self {
+        Self {
+            terms: BTreeSet::new(),
+            parents: HashMap::new(),
+            children: HashMap::new(),
+        }
+    }
+
+    pub fn from_edges(edges: &[(&str, &str)]) -> Self {
+        let mut ontology = Self::empty();
+        for (parent, child) in edges {
+            ontology.add_relation(parent, child);
+        }
+        ontology
+    }
+
+    pub fn add_term(&mut self, id: &str) {
+        self.terms.insert(id.to_string());
     }
 
     pub fn add_relation(&mut self, parent: &str, child: &str) {
-        self.ancestors
-            .entry(child.to_string())
-            .or_default()
-            .push(parent.to_string());
+        self.add_term(parent);
+        self.add_term(child);
+
+        let parents = self.parents.entry(child.to_string()).or_default();
+        if parents.iter().any(|p| p == parent) {
+            return;
+        }
+        parents.push(parent.to_string());
         self.children
             .entry(parent.to_string())
             .or_default()
@@ -29,7 +115,6 @@ impl MockOntology {
         start: &str,
     ) -> Vec<&'b String> {
         let mut visited: HashSet<&String> = HashSet::new();
-        // no unwrap: a root term simply has no ancestors
         let mut queue: VecDeque<&String> = map.get(start).into_iter().flatten().collect();
         let mut result = Vec::new();
 
@@ -49,6 +134,6 @@ impl GetAncestorIDs for MockOntology {
     type TermID = String;
 
     fn get_ancestor_ids(&self, id: &String) -> Result<Vec<&String>, OntologyError> {
-        Ok(Self::transitive_closure(&self.ancestors, id))
+        Ok(Self::transitive_closure(&self.parents, id))
     }
 }
