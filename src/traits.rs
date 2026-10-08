@@ -11,7 +11,7 @@ pub trait ComputePairSimilarity<Feature> {
 }
 
 pub trait ComputeCohortSimilarity<Indiv> {
-    fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
+    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
 }
 
 pub trait ComputeReferenceSimilarity<Indiv, Feature> {

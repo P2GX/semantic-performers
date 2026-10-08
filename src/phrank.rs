@@ -103,7 +103,7 @@ where
     TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs<TermID = TermID> + Sync,
 {
-    fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
+    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
 
         let mut matrix = SimMatrix::new(cohort);
