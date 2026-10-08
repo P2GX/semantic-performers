@@ -1,5 +1,5 @@
 use crate::ontology::error::OntologyError;
-use crate::ontology::traits::GetAncestorIDs;
+use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Edges (parent, child) of the default letter ontology.
@@ -27,7 +27,7 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 /// | Second, disconnected component     | K -> L           |
 /// | Isolated term (no edges)           | M                |
 /// | Leaves                             | G, I, J, L, M    |
-pub(crate) const LETTER_EDGES: &[(&str, &str)] = &[
+const LETTER_EDGES: &[(&str, &str)] = &[
     ("A", "B"),
     ("A", "C"),
     ("B", "D"),
@@ -43,7 +43,7 @@ pub(crate) const LETTER_EDGES: &[(&str, &str)] = &[
 ];
 
 /// Terms that exist in the default ontology but have no relations.
-pub(crate) const LETTER_ISOLATED: &[&str] = &["M"];
+const LETTER_ISOLATED: &[&str] = &["M"];
 
 #[derive(Debug, Clone)]
 pub(crate) struct MockOntology {
@@ -135,5 +135,11 @@ impl GetAncestorIDs for MockOntology {
 
     fn get_ancestor_ids(&self, id: &String) -> Result<Vec<&String>, OntologyError> {
         Ok(Self::transitive_closure(&self.parents, id))
+    }
+}
+
+impl TryIntoOntology<MockOntology> for MockOntology {
+    fn try_into(self) -> Result<MockOntology, OntologyError> {
+        Ok(self)
     }
 }

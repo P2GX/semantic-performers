@@ -14,18 +14,18 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 pub struct Phrank<O, TermID> {
-    ic: InformationContent<TermID, ConditionalIC>,
     ontology: O,
+    ic: InformationContent<TermID, ConditionalIC>,
 }
 
 impl<O, TermID> Phrank<O, TermID> {
     pub fn new(
-        ic: InformationContent<TermID, ConditionalIC>,
         ontology: impl TryIntoOntology<O>,
+        ic: InformationContent<TermID, ConditionalIC>,
     ) -> Result<Self, SemperError> {
         Ok(Phrank {
-            ic,
             ontology: ontology.try_into()?,
+            ic,
         })
     }
 
@@ -142,8 +142,6 @@ where
         reference: &Indiv,
         cohort: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError> {
-        self.check_duplicate_ids(cohort)?;
-
         cohort
             .par_iter()
             .map(|individual| {
@@ -152,5 +150,39 @@ where
                 Ok((individual.individual_id().to_string(), similarity))
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::MockOntology;
+
+    impl GetTermID for String {
+        type TermID = String;
+
+        fn term_id(&self) -> &Self::TermID {
+            self
+        }
+    }
+
+    #[test]
+    fn test_pair_similarity() {
+        let ontology = MockOntology::default();
+        let mut ic = InformationContent::new(HashMap::<String, f64>::new());
+        ic.set("A", 0.5);
+        ic.set("B", 0.5);
+        ic.set("C", 0.5);
+        ic.set("D", 0.5);
+        let phrank = Phrank::new(ontology, ic).unwrap();
+
+        let similarity = phrank
+            .pair_similarity(
+                vec!["A".to_string(), "B".to_string()].as_slice(),
+                vec!["B".to_string(), "C".to_string()].as_slice(),
+            )
+            .unwrap();
+
+        assert_eq!(similarity, 0.5);
     }
 }
