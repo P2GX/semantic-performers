@@ -6,9 +6,8 @@ use crate::traits::{
     ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
     GetTermID, IdentifyIndividual,
 };
-use itertools::Itertools;
-use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::ParallelIterator;
+use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -106,24 +105,25 @@ where
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
 
-        let combinations: Vec<_> = cohort.iter().array_combinations::<2>().collect();
+        let cohort_size = cohort.len();
 
-        let results: Vec<(&str, &str, f64)> = combinations
-            .par_iter()
-            .map(|&[individual_a, individual_b]| {
-                let similarity =
-                    self.pair_similarity(individual_a.features(), individual_b.features())?;
-                Ok((
-                    individual_a.individual_id(),
-                    individual_b.individual_id(),
-                    similarity,
-                ))
+        let rows: Vec<Vec<f64>> = (0..cohort_size)
+            .into_par_iter()
+            .map(|i| {
+                let features_i = cohort[i].features();
+                cohort[i + 1..]
+                    .iter()
+                    .map(|other| self.pair_similarity(features_i, other.features()))
+                    .collect::<Result<Vec<f64>, SemperError>>()
             })
-            .collect::<Result<Vec<_>, SemperError>>()?;
+            .collect::<Result<_, _>>()?;
 
         let mut matrix = SimMatrix::new(cohort);
-        for (row, col, sim) in results {
-            matrix.insert(row, col, sim);
+        for (i, row) in rows.into_iter().enumerate() {
+            let id_i = cohort[i].individual_id();
+            for (other, sim) in cohort[i + 1..].iter().zip(row) {
+                matrix.insert(id_i, other.individual_id(), sim);
+            }
         }
 
         Ok(matrix)
