@@ -109,7 +109,7 @@ where
         let mut matrix = SimMatrix::new(cohort);
 
         // Each row is a disjoint slice of the matrix storage, so threads write
-        // their scores in place. row[0] is the diagonal (left at 0.0, as before);
+        // their scores in place. row[0] is the diagonal (left at 0.0);
         // row[1..] lines up with cohort[i + 1..].
         matrix
             .rows_mut()
