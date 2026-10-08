@@ -64,7 +64,6 @@ mod tests {
 
         assert_eq!(matrix.ids.get("a"), Some(&0));
         assert_eq!(matrix.ids.get("b"), Some(&1));
-        // packed upper triangle for n = 2: [(a,a), (a,b), (b,b)]
         assert_eq!(matrix.sim, vec![0.0, 1.0, 0.0]);
     }
 

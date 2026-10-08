@@ -2,8 +2,8 @@ use crate::error::SemperError;
 use crate::sim_matrix::SimMatrix;
 use std::collections::HashMap;
 
-pub trait ComputePairSimilarity<TermID> {
-    fn pair_similarity(&self, terms_a: &[TermID], terms_b: &[TermID]) -> Result<f64, SemperError>;
+pub trait ComputePairSimilarity<Indiv> {
+    fn pair_similarity(&self, terms_a: &Indiv, terms_b: &Indiv) -> Result<f64, SemperError>;
 }
 
 pub trait ComputeCohortSimilarity<Indiv> {
