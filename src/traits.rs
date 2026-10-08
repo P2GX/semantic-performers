@@ -14,10 +14,10 @@ pub trait ComputeCohortSimilarity<Indiv> {
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
 }
 
-pub trait ComputeReferenceSimilarity<Indiv> {
+pub trait ComputeReferenceSimilarity<Indiv, Feature> {
     fn reference_similarity(
         &self,
-        reference: &Indiv,
+        reference: &[Feature],
         cohort: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError>;
 }

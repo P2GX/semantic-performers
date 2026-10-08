@@ -4,7 +4,7 @@ use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
 use crate::sim_matrix::SimMatrix;
 use crate::traits::{
     ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
-    GetTermID, GetTermIDs, IdentifyIndividual,
+    GetTermID, IdentifyIndividual,
 };
 use itertools::Itertools;
 use rayon::iter::IntoParallelRefIterator;
@@ -98,10 +98,10 @@ where
 
 impl<Indiv, O, TermID> ComputeCohortSimilarity<Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + GetFeatures + Sync,
+    Indiv: IdentifyIndividual + GetFeatures + Sync,
     Indiv::Feature: GetTermID<TermID = TermID>,
-    O: GetAncestorIDs<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Debug,
+    O: GetAncestorIDs<TermID = TermID> + Sync,
 {
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
@@ -130,23 +130,22 @@ where
     }
 }
 
-impl<Indiv, O, TermID> ComputeReferenceSimilarity<Indiv> for Phrank<O, TermID>
+impl<Indiv, O, TermID, Feature> ComputeReferenceSimilarity<Indiv, Feature> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + GetFeatures + Sync,
-    Indiv::Feature: GetTermID<TermID = TermID>,
-    O: GetAncestorIDs<TermID = TermID> + Sync,
+    Indiv: IdentifyIndividual + GetFeatures<Feature = Feature> + Sync,
+    Feature: GetTermID<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Debug,
+    O: GetAncestorIDs<TermID = TermID> + Sync,
 {
     fn reference_similarity(
         &self,
-        reference: &Indiv,
+        reference: &[Feature],
         cohort: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError> {
         cohort
             .par_iter()
             .map(|individual| {
-                let similarity =
-                    self.pair_similarity(reference.features(), individual.features())?;
+                let similarity = self.pair_similarity(reference, individual.features())?;
                 Ok((individual.individual_id().to_string(), similarity))
             })
             .collect()
