@@ -136,24 +136,14 @@ where
                     let similarity =
                         self.pair_similarity(closure_1.as_slice(), closure_2.as_slice())?;
 
-                    Ok(vec![
-                        (
-                            entity_1.individual_id(),
-                            entity_2.individual_id(),
-                            similarity,
-                        ),
-                        (
-                            entity_2.individual_id(),
-                            entity_1.individual_id(),
-                            similarity,
-                        ),
-                    ])
+                    Ok((
+                        entity_1.individual_id(),
+                        entity_2.individual_id(),
+                        similarity,
+                    ))
                 },
             )
-            .collect::<Result<Vec<_>, SemperError>>()?
-            .into_iter()
-            .flatten()
-            .collect();
+            .collect::<Result<Vec<_>, SemperError>>()?;
 
         let mut matrix = SimMatrix::new(cohort);
         for (row, col, sim) in results {
