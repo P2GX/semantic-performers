@@ -6,6 +6,7 @@ use crate::traits::{
     ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
     GetTermID, IdentifyIndividual,
 };
+use rayon::iter::IndexedParallelIterator;
 use rayon::iter::ParallelIterator;
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 use std::collections::{HashMap, HashSet};
@@ -105,26 +106,22 @@ where
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
 
-        let cohort_size = cohort.len();
-
-        let rows: Vec<Vec<f64>> = (0..cohort_size)
-            .into_par_iter()
-            .map(|i| {
-                let features_i = cohort[i].features();
-                cohort[i + 1..]
-                    .iter()
-                    .map(|other| self.pair_similarity(features_i, other.features()))
-                    .collect::<Result<Vec<f64>, SemperError>>()
-            })
-            .collect::<Result<_, _>>()?;
-
         let mut matrix = SimMatrix::new(cohort);
-        for (i, row) in rows.into_iter().enumerate() {
-            let id_i = cohort[i].individual_id();
-            for (other, sim) in cohort[i + 1..].iter().zip(row) {
-                matrix.insert(id_i, other.individual_id(), sim);
-            }
-        }
+
+        // Each row is a disjoint slice of the matrix storage, so threads write
+        // their scores in place. row[0] is the diagonal (left at 0.0, as before);
+        // row[1..] lines up with cohort[i + 1..].
+        matrix
+            .rows_mut()
+            .into_par_iter()
+            .enumerate()
+            .try_for_each(|(i, row)| {
+                let features_i = cohort[i].features();
+                for (cell, other) in row[1..].iter_mut().zip(&cohort[i + 1..]) {
+                    *cell = self.pair_similarity(features_i, other.features())?;
+                }
+                Ok::<(), SemperError>(())
+            })?;
 
         Ok(matrix)
     }
