@@ -1,4 +1,5 @@
 use crate::error::SemperError;
+use crate::ic::InformationContent;
 use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
 use crate::sim_matrix::SimMatrix;
 use crate::traits::{
@@ -14,13 +15,13 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 pub struct Phrank<O, TermID> {
-    ic: HashMap<TermID, f64>,
+    ic: InformationContent<TermID>,
     ontology: O,
 }
 
 impl<O, TermID> Phrank<O, TermID> {
     pub fn new(
-        ic: HashMap<TermID, f64>,
+        ic: InformationContent<TermID>,
         ontology: impl TryIntoOntology<O>,
     ) -> Result<Self, SemperError> {
         Ok(Phrank {
@@ -35,7 +36,7 @@ impl<O, TermID> Phrank<O, TermID> {
     ) -> Result<HashSet<&'i TermID>, SemperError>
     where
         Indiv: GetTermIDs<TermID = TermID>,
-        TermID: Eq + Hash + Clone,
+        TermID: Eq + Hash,
         O: GetAncestorIDs<TermID = TermID>,
     {
         let mut closure: HashSet<&TermID> = HashSet::new();
@@ -55,7 +56,7 @@ impl<O, TermID> Phrank<O, TermID> {
     ) -> Result<Vec<HashSet<&'i TermID>>, SemperError>
     where
         Indiv: GetTermIDs<TermID = TermID>,
-        TermID: Eq + Hash + Clone,
+        TermID: Eq + Hash,
         O: GetAncestorIDs<TermID = TermID>,
     {
         let mut closures = Vec::with_capacity(cohort.len());
@@ -98,7 +99,7 @@ where
         closure_a
             .intersection(&closure_b)
             .map(|key| {
-                if let Some(&information_content) = self.ic.get(key) {
+                if let Some(information_content) = self.ic.get(*key) {
                     Ok(information_content)
                 } else {
                     Err(SemperError::MissingInformationContent(format!("{key:?}")))
@@ -112,7 +113,7 @@ impl<Indiv, O, TermID> ComputeCohortSimilarity<Indiv> for Phrank<O, TermID>
 where
     Indiv: IdentifyIndividual + GetTermIDs<TermID = TermID> + Sync,
     O: GetAncestorIDs<TermID = TermID> + Sync,
-    TermID: Hash + Eq + Sync + Clone + Debug,
+    TermID: Hash + Eq + Sync + Debug,
 {
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
@@ -159,7 +160,7 @@ where
     Indiv: IdentifyIndividual + GetTermIDs<TermID = Term> + Sync + 'i,
     &'i Indiv: IdentifyIndividual + GetTermIDs<TermID = Term>,
     O: GetAncestorIDs<TermID = Term> + Sync,
-    Term: Hash + Eq + Copy + Sync + Debug,
+    Term: Hash + Eq + Sync + Debug,
 {
     fn similarity(
         &self,
