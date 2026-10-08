@@ -106,9 +106,9 @@ where
     fn similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         self.check_duplicate_ids(cohort)?;
 
-        let product: Vec<_> = cohort.iter().array_combinations::<2>().collect();
+        let combinations: Vec<_> = cohort.iter().array_combinations::<2>().collect();
 
-        let results: Vec<(&str, &str, f64)> = product
+        let results: Vec<(&str, &str, f64)> = combinations
             .par_iter()
             .map(|&[individual_a, individual_b]| {
                 let similarity =
