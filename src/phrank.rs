@@ -119,10 +119,10 @@ mod tests {
     fn test_pair_similarity() {
         let ontology = MockOntology::default();
         let mut ic = InformationContent::new(HashMap::<String, f64>::new());
-        ic.set("A", 0.5);
+        ic.set("A", 0.0);
         ic.set("B", 0.5);
         ic.set("C", 0.5);
-        ic.set("D", 0.5);
+
         let phrank = Phrank::new(ontology, ic).unwrap();
 
         let similarity = phrank
@@ -132,6 +132,81 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(similarity, 1.0);
+        assert_eq!(similarity, 0.5);
+    }
+
+    #[test]
+    fn test_pair_similarity_no_shared() {
+        let ontology = MockOntology::default();
+        let mut ic = InformationContent::new(HashMap::<String, f64>::new());
+        ic.set("A", 0.0);
+        ic.set("B", 100.0);
+        ic.set("C", 0.5);
+        ic.set("D", 0.5);
+
+        let phrank = Phrank::new(ontology, ic).unwrap();
+
+        let similarity = phrank
+            .pair_similarity(
+                vec!["A".to_string(), "B".to_string()].as_slice(),
+                vec!["C".to_string(), "D".to_string()].as_slice(),
+            )
+            .unwrap();
+
+        assert_eq!(similarity, 100.0);
+    }
+
+    #[test]
+    fn test_pair_similarity_error() {
+        let ontology = MockOntology::default();
+        let mut ic = InformationContent::new(HashMap::<String, f64>::new());
+        ic.set("A", 0.0);
+
+        let phrank = Phrank::new(ontology, ic).unwrap();
+
+        let similarity = phrank.pair_similarity(
+            vec!["B".to_string(), "B".to_string()].as_slice(),
+            vec!["B".to_string(), "B".to_string()].as_slice(),
+        );
+
+        if let Err(SemperError::MissingInformationContent(v)) = similarity {
+            assert_eq!(v, "\"B\"");
+        }
+    }
+
+    #[test]
+    fn test_semantic_closure() {
+        let term = "I".to_string();
+        let terms = vec![&term];
+        let ontology = MockOntology::default();
+        let ic = InformationContent::new(HashMap::<String, f64>::new());
+
+        let phrank = Phrank::new(ontology, ic).unwrap();
+        let closure = phrank.single_closure(terms.as_slice()).unwrap();
+
+        assert_eq!(
+            closure,
+            HashSet::from_iter(vec![
+                &"I".to_string(),
+                &"F".to_string(),
+                &"G".to_string(),
+                &"C".to_string(),
+                &"A".to_string(),
+                &"E".to_string(),
+                &"B".to_string()
+            ])
+        );
+    }
+    #[test]
+    fn test_semantic_closure_root() {
+        let term = "A".to_string();
+        let terms = vec![&term];
+        let ontology = MockOntology::default();
+        let ic = InformationContent::new(HashMap::<String, f64>::new());
+
+        let phrank = Phrank::new(ontology, ic).unwrap();
+        let closure = phrank.single_closure(terms.as_slice()).unwrap();
+
+        assert_eq!(closure, HashSet::from_iter(vec![&"A".to_string()]));
     }
 }

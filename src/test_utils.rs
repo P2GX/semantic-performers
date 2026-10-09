@@ -39,6 +39,7 @@ const LETTER_EDGES: &[(&str, &str)] = &[
     ("E", "H"),
     ("E", "I"),
     ("F", "I"),
+    ("G", "I"),
     ("H", "J"),
     ("K", "L"),
 ];
