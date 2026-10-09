@@ -133,7 +133,10 @@ impl MockOntology {
 impl GetAncestorIDs for MockOntology {
     type TermID = String;
 
-    fn get_ancestor_ids(&self, id: &String) -> Result<Vec<&String>, OntologyError> {
-        Ok(Self::transitive_closure(&self.parents, id))
+    fn get_ancestor_ids(
+        &self,
+        id: &String,
+    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
+        Ok(Self::transitive_closure(&self.parents, id).into_iter())
     }
 }

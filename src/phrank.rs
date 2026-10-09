@@ -100,9 +100,9 @@ where
     fn reference_similarity(
         &self,
         reference: &[Feature],
-        cohort: &[Indiv],
+        diseases: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError> {
-        cohort
+        diseases
             .par_iter()
             .map(|individual| {
                 let similarity = self.pair_similarity(reference, individual.features())?;
