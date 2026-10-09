@@ -124,6 +124,8 @@ where
             })?;
 
         Ok(matrix)
+        let csm = CohortSimilarityComputer::new(self);
+        csm.cohort_similarity(cohort)
     }
 }
 
