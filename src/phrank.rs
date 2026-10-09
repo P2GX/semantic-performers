@@ -115,14 +115,6 @@ mod tests {
     use crate::test_utils::MockOntology;
     use std::collections::HashMap;
 
-    impl GetTermID for String {
-        type TermID = String;
-
-        fn term_id(&self) -> &Self::TermID {
-            self
-        }
-    }
-
     #[test]
     fn test_pair_similarity() {
         let ontology = MockOntology::default();

@@ -1,5 +1,6 @@
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::GetAncestorIDs;
+use crate::traits::GetTermID;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Edges (parent, child) of the default letter ontology.
@@ -138,5 +139,13 @@ impl GetAncestorIDs for MockOntology {
         id: &String,
     ) -> Result<impl Iterator<Item = &String>, OntologyError> {
         Ok(Self::transitive_closure(&self.parents, id).into_iter())
+    }
+}
+
+impl GetTermID for String {
+    type TermID = String;
+
+    fn term_id(&self) -> &Self::TermID {
+        self
     }
 }
