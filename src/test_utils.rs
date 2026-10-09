@@ -1,7 +1,7 @@
 use crate::error::SemperError;
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::GetAncestorIDs;
-use crate::traits::{GetFeatures, GetTermID, IdentifyEntity, PairSimilarity};
+use crate::traits::{GetTermID, PairSimilarity};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
