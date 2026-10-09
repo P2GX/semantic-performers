@@ -1,5 +1,5 @@
 use crate::ontology::error::OntologyError;
-use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
+use crate::ontology::traits::GetAncestorIDs;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Edges (parent, child) of the default letter ontology.
@@ -135,11 +135,5 @@ impl GetAncestorIDs for MockOntology {
 
     fn get_ancestor_ids(&self, id: &String) -> Result<Vec<&String>, OntologyError> {
         Ok(Self::transitive_closure(&self.parents, id))
-    }
-}
-
-impl TryIntoOntology<MockOntology> for MockOntology {
-    fn try_into(self) -> Result<MockOntology, OntologyError> {
-        Ok(self)
     }
 }

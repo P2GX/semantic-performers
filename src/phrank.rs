@@ -1,7 +1,7 @@
 use crate::cohort_similarity_computer::CohortSimilarityComputer;
 use crate::error::SemperError;
 use crate::ic::{ConditionalIC, InformationContent};
-use crate::ontology::traits::{GetAncestorIDs, TryIntoOntology};
+use crate::ontology::traits::GetAncestorIDs;
 use crate::sim_matrix::SimMatrix;
 use crate::traits::{
     ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
@@ -20,13 +20,10 @@ pub struct Phrank<O, TermID> {
 
 impl<O, TermID> Phrank<O, TermID> {
     pub fn new(
-        ontology: impl TryIntoOntology<O>,
+        ontology: O,
         ic: InformationContent<TermID, ConditionalIC>,
     ) -> Result<Self, SemperError> {
-        Ok(Phrank {
-            ontology: ontology.try_into()?,
-            ic,
-        })
+        Ok(Phrank { ontology, ic })
     }
 
     fn single_closure<'i>(
