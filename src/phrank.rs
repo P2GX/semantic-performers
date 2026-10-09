@@ -12,28 +12,28 @@ use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-pub struct Phrank<O, TermID> {
+pub struct Phrank<O: GetAncestorIDs> {
     ontology: O,
-    ic: InformationContent<TermID, ConditionalIC>,
+    ic: InformationContent<O::TermID, ConditionalIC>,
 }
 
-impl<O, TermID> Phrank<O, TermID> {
+impl<O: GetAncestorIDs> Phrank<O> {
     pub fn new(
         ontology: O,
-        ic: InformationContent<TermID, ConditionalIC>,
+        ic: InformationContent<O::TermID, ConditionalIC>,
     ) -> Result<Self, SemperError> {
         Ok(Phrank { ontology, ic })
     }
 
     fn single_closure<'i>(
         &'i self,
-        term_ids: &'i [&TermID],
-    ) -> Result<HashSet<&'i TermID>, SemperError>
+        term_ids: &'i [&O::TermID],
+    ) -> Result<HashSet<&'i O::TermID>, SemperError>
     where
-        TermID: Eq + Hash,
-        O: GetAncestorIDs<TermID = TermID>,
+        O::TermID: Eq + Hash,
+        O: GetAncestorIDs,
     {
-        let mut closure: HashSet<&TermID> = HashSet::new();
+        let mut closure: HashSet<&O::TermID> = HashSet::new();
         for feature_id in term_ids {
             closure.insert(feature_id);
 
@@ -46,22 +46,24 @@ impl<O, TermID> Phrank<O, TermID> {
     }
 }
 
-impl<TermID, O, Feature> PairSimilarity<Feature> for Phrank<O, TermID>
+impl<O, Feature> PairSimilarity<Feature> for Phrank<O>
 where
-    Feature: GetTermID<TermID = TermID>,
-    TermID: Debug + Eq + Hash,
-    O: GetAncestorIDs<TermID = TermID>,
+    Feature: GetTermID<TermID = O::TermID>,
+    O::TermID: Debug + Eq + Hash,
+    O: GetAncestorIDs,
 {
     fn pair_similarity(
         &self,
         features_a: &[Feature],
         features_b: &[Feature],
     ) -> Result<f64, SemperError> {
-        let term_ids_a: Vec<&TermID> = features_a.iter().map(|feature| feature.term_id()).collect();
-        let term_ids_b: Vec<&TermID> = features_b.iter().map(|feature| feature.term_id()).collect();
+        let term_ids_a: Vec<&O::TermID> =
+            features_a.iter().map(|feature| feature.term_id()).collect();
+        let term_ids_b: Vec<&O::TermID> =
+            features_b.iter().map(|feature| feature.term_id()).collect();
 
-        let closure_a: HashSet<&TermID> = self.single_closure(term_ids_a.as_slice())?;
-        let closure_b: HashSet<&TermID> = self.single_closure(term_ids_b.as_slice())?;
+        let closure_a: HashSet<&O::TermID> = self.single_closure(term_ids_a.as_slice())?;
+        let closure_b: HashSet<&O::TermID> = self.single_closure(term_ids_b.as_slice())?;
 
         closure_a
             .intersection(&closure_b)
@@ -76,12 +78,12 @@ where
     }
 }
 
-impl<Indiv, O, TermID> CohortSimilarity<Indiv> for Phrank<O, TermID>
+impl<Indiv, O> CohortSimilarity<Indiv> for Phrank<O>
 where
     Indiv: IdentifyEntity + GetFeatures + Sync,
-    Indiv::Feature: GetTermID<TermID = TermID>,
-    TermID: Hash + Eq + Sync + Debug,
-    O: GetAncestorIDs<TermID = TermID> + Sync,
+    Indiv::Feature: GetTermID<TermID = O::TermID>,
+    O::TermID: Hash + Eq + Sync + Debug,
+    O: GetAncestorIDs + Sync,
 {
     fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         let csm = CohortSimilarityComputer::new(self);
@@ -89,13 +91,13 @@ where
     }
 }
 
-impl<Indiv, O, TermID, Disease, Feature> CrossSimilarity<Disease, Indiv> for Phrank<O, TermID>
+impl<Indiv, O, Disease, Feature> CrossSimilarity<Disease, Indiv> for Phrank<O>
 where
     Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
     Disease: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
-    Feature: GetTermID<TermID = TermID> + Sync,
-    TermID: Hash + Eq + Sync + Debug,
-    O: GetAncestorIDs<TermID = TermID> + Sync,
+    Feature: GetTermID<TermID = O::TermID> + Sync,
+    O::TermID: Hash + Eq + Sync + Debug,
+    O: GetAncestorIDs + Sync,
 {
     fn cross_similarity(
         &self,
