@@ -67,18 +67,6 @@ impl Default for MockOntology {
 }
 
 impl MockOntology {
-    pub fn new(
-        terms: BTreeSet<String>,
-        parents: HashMap<String, Vec<String>>,
-        children: HashMap<String, Vec<String>>,
-    ) -> Self {
-        Self {
-            terms,
-            parents,
-            children,
-        }
-    }
-
     pub fn empty() -> Self {
         Self {
             terms: BTreeSet::new(),
