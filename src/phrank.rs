@@ -48,22 +48,6 @@ impl<O, TermID> Phrank<O, TermID> {
 
         Ok(closure)
     }
-
-    fn check_duplicate_ids<Indiv: IdentifyIndividual>(
-        &self,
-        cohort: &[Indiv],
-    ) -> Result<(), SemperError> {
-        if cohort
-            .iter()
-            .map(|entity| entity.individual_id())
-            .collect::<HashSet<&str>>()
-            .len()
-            < cohort.len()
-        {
-            return Err(SemperError::DuplicateIDs);
-        }
-        Ok(())
-    }
 }
 
 impl<TermID, O, Feature> ComputePairSimilarity<Feature> for Phrank<O, TermID>
@@ -141,8 +125,6 @@ where
         reference: &[Feature],
         cohort: &[Indiv],
     ) -> Result<HashMap<String, f64>, SemperError> {
-        self.check_duplicate_ids(cohort)?;
-
         cohort
             .par_iter()
             .map(|individual| {
