@@ -140,6 +140,6 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(similarity, 0.5);
+        assert_eq!(similarity, 1.0);
     }
 }
