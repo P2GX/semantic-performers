@@ -1,8 +1,7 @@
 use crate::error::SemperError;
-use crate::sim_matrix::SimMatrix;
-use std::collections::HashMap;
+use crate::sim_matrix::{RectSimMatrix, SimMatrix};
 
-pub trait ComputePairSimilarity<Feature> {
+pub trait PairSimilarity<Feature> {
     fn pair_similarity(
         &self,
         features_a: &[Feature],
@@ -10,25 +9,21 @@ pub trait ComputePairSimilarity<Feature> {
     ) -> Result<f64, SemperError>;
 }
 
-pub trait ComputeCohortSimilarity<Indiv> {
+pub trait CohortSimilarity<Indiv> {
     fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
 }
 
-pub trait ComputeReferenceSimilarity<Indiv, Feature> {
-    fn reference_similarity(
-        &self,
-        reference: &[Feature],
-        cohort: &[Indiv],
-    ) -> Result<HashMap<String, f64>, SemperError>;
+pub trait CrossSimilarity<Row, Col> {
+    fn cross_similarity(&self, rows: &[Row], cols: &[Col]) -> Result<RectSimMatrix, SemperError>;
 }
 
-pub trait IdentifyIndividual {
-    fn individual_id(&self) -> &str;
+pub trait IdentifyEntity {
+    fn entity_id(&self) -> &str;
 }
 
-impl<T: IdentifyIndividual + ?Sized> IdentifyIndividual for &T {
-    fn individual_id(&self) -> &str {
-        (**self).individual_id()
+impl<T: IdentifyEntity + ?Sized> IdentifyEntity for &T {
+    fn entity_id(&self) -> &str {
+        (**self).entity_id()
     }
 }
 

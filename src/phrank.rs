@@ -1,15 +1,14 @@
 use crate::cohort_similarity_computer::CohortSimilarityComputer;
+use crate::cross_similarity_computer::CrossSimilarityComputer;
 use crate::error::SemperError;
 use crate::ic::{ConditionalIC, InformationContent};
 use crate::ontology::traits::GetAncestorIDs;
-use crate::sim_matrix::SimMatrix;
+use crate::sim_matrix::{RectSimMatrix, SimMatrix};
 use crate::traits::{
-    ComputeCohortSimilarity, ComputePairSimilarity, ComputeReferenceSimilarity, GetFeatures,
-    GetTermID, IdentifyIndividual,
+    CohortSimilarity, CrossSimilarity, GetFeatures, GetTermID, IdentifyEntity, PairSimilarity,
 };
-use rayon::iter::IntoParallelRefIterator;
-use rayon::iter::ParallelIterator;
-use std::collections::{HashMap, HashSet};
+
+use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -47,7 +46,7 @@ impl<O, TermID> Phrank<O, TermID> {
     }
 }
 
-impl<TermID, O, Feature> ComputePairSimilarity<Feature> for Phrank<O, TermID>
+impl<TermID, O, Feature> PairSimilarity<Feature> for Phrank<O, TermID>
 where
     Feature: GetTermID<TermID = TermID>,
     TermID: Debug + Eq + Hash,
@@ -77,9 +76,9 @@ where
     }
 }
 
-impl<Indiv, O, TermID> ComputeCohortSimilarity<Indiv> for Phrank<O, TermID>
+impl<Indiv, O, TermID> CohortSimilarity<Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetFeatures + Sync,
+    Indiv: IdentifyEntity + GetFeatures + Sync,
     Indiv::Feature: GetTermID<TermID = TermID>,
     TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs<TermID = TermID> + Sync,
@@ -90,25 +89,21 @@ where
     }
 }
 
-impl<Indiv, O, TermID, Feature> ComputeReferenceSimilarity<Indiv, Feature> for Phrank<O, TermID>
+impl<Indiv, O, TermID, Disease, Feature> CrossSimilarity<Disease, Indiv> for Phrank<O, TermID>
 where
-    Indiv: IdentifyIndividual + GetFeatures<Feature = Feature> + Sync,
+    Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
+    Disease: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
     Feature: GetTermID<TermID = TermID> + Sync,
     TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs<TermID = TermID> + Sync,
 {
-    fn reference_similarity(
+    fn cross_similarity(
         &self,
-        reference: &[Feature],
-        diseases: &[Indiv],
-    ) -> Result<HashMap<String, f64>, SemperError> {
-        diseases
-            .par_iter()
-            .map(|individual| {
-                let similarity = self.pair_similarity(reference, individual.features())?;
-                Ok((individual.individual_id().to_string(), similarity))
-            })
-            .collect()
+        diseases: &[Disease],
+        cohort: &[Indiv],
+    ) -> Result<RectSimMatrix, SemperError> {
+        let csc: CrossSimilarityComputer<_, Feature> = CrossSimilarityComputer::new(self);
+        csc.cross_similarity(diseases, cohort)
     }
 }
 
@@ -116,6 +111,7 @@ where
 mod tests {
     use super::*;
     use crate::test_utils::MockOntology;
+    use std::collections::HashMap;
 
     impl GetTermID for String {
         type TermID = String;

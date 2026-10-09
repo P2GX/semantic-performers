@@ -1,25 +1,31 @@
 use crate::error::SemperError;
 use crate::sim_matrix::SimMatrix;
-use crate::traits::{
-    ComputeCohortSimilarity, ComputePairSimilarity, GetFeatures, GetTermID, IdentifyIndividual,
-};
+use crate::traits::{CohortSimilarity, GetFeatures, IdentifyEntity, PairSimilarity};
 use rayon::iter::IntoParallelIterator;
 use rayon::iter::{IndexedParallelIterator, ParallelIterator};
+use std::marker::PhantomData;
 
-pub(crate) struct CohortSimilarityComputer<'a, SimFn> {
+pub(crate) struct CohortSimilarityComputer<'a, SimFn, Indiv, Feature> {
     sim_fn: &'a SimFn,
+    feature: PhantomData<Feature>,
+    indiv: PhantomData<Indiv>,
 }
 
-impl<'a, SimFn> CohortSimilarityComputer<'a, SimFn> {
+impl<'a, SimFn, Indiv, Feature> CohortSimilarityComputer<'a, SimFn, Indiv, Feature> {
     pub fn new(sim_fn: &'a SimFn) -> Self {
-        Self { sim_fn }
+        Self {
+            sim_fn,
+            feature: Default::default(),
+            indiv: Default::default(),
+        }
     }
 }
 
-impl<'a, Indiv, SimFn> ComputeCohortSimilarity<Indiv> for CohortSimilarityComputer<'a, SimFn>
+impl<'a, SimFn, Indiv, Feature> CohortSimilarity<Indiv>
+    for CohortSimilarityComputer<'a, SimFn, Indiv, Feature>
 where
-    Indiv: IdentifyIndividual + GetFeatures + Sync,
-    SimFn: ComputePairSimilarity<<Indiv as GetFeatures>::Feature> + Sync,
+    Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
+    SimFn: PairSimilarity<Feature> + Sync,
 {
     fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
         let mut matrix = SimMatrix::new(cohort);
