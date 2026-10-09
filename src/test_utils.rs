@@ -1,7 +1,9 @@
+use crate::error::SemperError;
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::GetAncestorIDs;
-use crate::traits::GetTermID;
+use crate::traits::{GetFeatures, GetTermID, IdentifyEntity, PairSimilarity};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Edges (parent, child) of the default letter ontology.
 ///
@@ -148,5 +150,68 @@ impl GetTermID for String {
 
     fn term_id(&self) -> &Self::TermID {
         self
+    }
+}
+
+// TODO: Make actual class
+pub(crate) struct Entity {
+    pub id: String,
+    pub features: Vec<String>,
+}
+
+impl Entity {
+    pub(crate) fn new(id: &str, features: &[&str]) -> Self {
+        Self {
+            id: id.to_string(),
+            features: features.iter().map(|f| f.to_string()).collect(),
+        }
+    }
+
+    pub(crate) fn with_len(id: impl Into<String>, n: usize) -> Self {
+        Self {
+            id: id.into(),
+            features: vec!["A".to_string(); n],
+        }
+    }
+}
+
+impl IdentifyEntity for Entity {
+    fn entity_id(&self) -> &str {
+        &self.id
+    }
+}
+
+impl GetFeatures for Entity {
+    type Feature = String;
+    fn features(&self) -> &[String] {
+        &self.features
+    }
+}
+
+pub(crate) struct LenSim;
+
+impl PairSimilarity<String> for LenSim {
+    fn pair_similarity(&self, a: &[String], b: &[String]) -> Result<f64, SemperError> {
+        Ok((a.len() * 10 + b.len()) as f64)
+    }
+}
+
+pub(crate) struct ConstSim(pub f64);
+
+impl PairSimilarity<String> for ConstSim {
+    fn pair_similarity(&self, _: &[String], _: &[String]) -> Result<f64, SemperError> {
+        Ok(self.0)
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct CountingSim {
+    pub calls: AtomicUsize,
+}
+
+impl PairSimilarity<String> for CountingSim {
+    fn pair_similarity(&self, _: &[String], _: &[String]) -> Result<f64, SemperError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(0.0)
     }
 }
