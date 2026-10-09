@@ -57,9 +57,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::Entity;
     use crate::ic::InformationContent;
     use crate::phrank::Phrank;
-    use crate::test_utils::{CountingSim, Entity, LenSim, MockOntology};
+    use crate::test_utils::{CountingSim, LenSim, MockOntology};
     use std::collections::HashMap;
     use std::sync::atomic::Ordering;
 
@@ -73,11 +74,14 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_shape_rows_are_diseases_cols_are_cohort() {
-        let diseases = vec![Entity::new("D1", &["A"]), Entity::new("D2", &["B"])];
+        let diseases = vec![
+            Entity::new("D1", vec!["A".to_string()]),
+            Entity::new("D2", &["B".to_string()]),
+        ];
         let cohort = vec![
-            Entity::new("P1", &["A"]),
-            Entity::new("P2", &["B"]),
-            Entity::new("P3", &["C"]),
+            Entity::new("P1", &["A".to_string()]),
+            Entity::new("P2", &["B".to_string()]),
+            Entity::new("P3", &["C".to_string()]),
         ];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
@@ -90,11 +94,14 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_cell_placement_and_argument_order() {
-        let diseases = vec![Entity::new("D1", &["A"]), Entity::new("D2", &["A", "B"])];
+        let diseases = vec![
+            Entity::new("D1", &["A".to_string()]),
+            Entity::new("D2", &["A".to_string(), "B".to_string()]),
+        ];
         let cohort = vec![
-            Entity::new("P1", &["A"]),
-            Entity::new("P2", &["A", "B"]),
-            Entity::new("P3", &["A", "B", "C"]),
+            Entity::new("P1", &["A".to_string()]),
+            Entity::new("P2", &["A".to_string(), "B".to_string()]),
+            Entity::new("P3", &["A".to_string(), "B".to_string(), "C".to_string()]),
         ];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
@@ -108,13 +115,13 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_row_order_preserved_under_parallelism() {
-        let diseases: Vec<Entity> = (0..500)
-            .map(|i| Entity {
-                id: format!("D{i}"),
-                features: vec!["A".to_string(); i % 7],
-            })
+        let diseases: Vec<Entity<String>> = (0..500)
+            .map(|i| Entity::new(format!("D{i}"), vec!["A".to_string(); i % 7]))
             .collect();
-        let cohort = vec![Entity::new("P1", &[]), Entity::new("P2", &["A"])];
+        let cohort = vec![
+            Entity::new("P1", Vec::<String>::new()),
+            Entity::new("P2", &["A".to_string()]),
+        ];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
         let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
@@ -129,11 +136,14 @@ mod tests {
     #[test]
     fn test_cross_similarity_calls_sim_fn_once_per_cell() {
         let diseases = vec![
-            Entity::new("D1", &["A"]),
-            Entity::new("D2", &["B"]),
-            Entity::new("D3", &["C"]),
+            Entity::new("D1", &["A".to_string()]),
+            Entity::new("D2", &["B".to_string()]),
+            Entity::new("D3", &["C".to_string()]),
         ];
-        let cohort = vec![Entity::new("P1", &["A"]), Entity::new("P2", &["B"])];
+        let cohort = vec![
+            Entity::new("P1", &["A".to_string()]),
+            Entity::new("P2", &["B".to_string()]),
+        ];
 
         let sim = CountingSim::default();
         let computer = CrossSimilarityComputer::new(&sim);
@@ -144,8 +154,8 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_empty_diseases() {
-        let diseases: Vec<Entity> = vec![];
-        let cohort = vec![Entity::new("P1", &["A"])];
+        let diseases: Vec<Entity<String>> = vec![];
+        let cohort = vec![Entity::new("P1", &["A".to_string()])];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
         let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
@@ -155,8 +165,11 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_empty_cohort() {
-        let diseases = vec![Entity::new("D1", &["A"]), Entity::new("D2", &["B"])];
-        let cohort: Vec<Entity> = vec![];
+        let diseases = vec![
+            Entity::new("D1", &["A".to_string()]),
+            Entity::new("D2", &["B".to_string()]),
+        ];
+        let cohort: Vec<Entity<String>> = vec![];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
         let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
@@ -166,8 +179,8 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_entities_without_features() {
-        let diseases = vec![Entity::new("D1", &[])];
-        let cohort = vec![Entity::new("P1", &[])];
+        let diseases = vec![Entity::new("D1", Vec::<String>::new())];
+        let cohort = vec![Entity::new("P1", Vec::<String>::new())];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
         let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
@@ -189,12 +202,12 @@ mod tests {
     fn test_cross_similarity_matches_phrank_pair_similarity() {
         let phrank = phrank();
         let diseases = vec![
-            Entity::new("D1", &["A", "B"]),
-            Entity::new("D2", &["C", "D"]),
+            Entity::<String>::new("D1", &["A".to_string(), "B".to_string()]),
+            Entity::new("D2", &["C".to_string(), "D".to_string()]),
         ];
         let cohort = vec![
-            Entity::new("P1", &["C", "D"]),
-            Entity::new("P2", &["A", "B"]),
+            Entity::new("P1", &["C".to_string(), "D".to_string()]),
+            Entity::new("P2", &["A".to_string(), "B".to_string()]),
         ];
 
         let computer = CrossSimilarityComputer::new(&phrank);

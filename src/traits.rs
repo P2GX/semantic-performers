@@ -33,20 +33,16 @@ pub trait GetTermIDs {
 }
 
 pub trait GetFeatures {
-    type Feature: GetTermID;
+    type Feature;
     fn features(&self) -> &[Self::Feature];
 }
 
-pub trait GetTermID {
-    type TermID: ?Sized;
-
-    fn term_id(&self) -> &Self::TermID;
+pub trait GetTermID<TermID> {
+    fn term_id(&self) -> &TermID;
 }
 
-impl<T: GetTermID + ?Sized> GetTermID for &T {
-    type TermID = T::TermID;
-
-    fn term_id(&self) -> &T::TermID {
+impl<T: GetTermID<T>> GetTermID<T> for &T {
+    fn term_id(&self) -> &T {
         (**self).term_id()
     }
 }

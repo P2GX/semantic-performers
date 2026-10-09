@@ -48,7 +48,7 @@ impl<O: GetAncestorIDs> Phrank<O> {
 
 impl<O, Feature> PairSimilarity<Feature> for Phrank<O>
 where
-    Feature: GetTermID<TermID = O::TermID>,
+    Feature: GetTermID<O::TermID>,
     O::TermID: Debug + Eq + Hash,
     O: GetAncestorIDs,
 {
@@ -81,7 +81,7 @@ where
 impl<Indiv, O> CohortSimilarity<Indiv> for Phrank<O>
 where
     Indiv: IdentifyEntity + GetFeatures + Sync,
-    Indiv::Feature: GetTermID<TermID = O::TermID>,
+    Indiv::Feature: GetTermID<O::TermID>,
     O::TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs + Sync,
 {
@@ -95,7 +95,7 @@ impl<Indiv, O, Disease, Feature> CrossSimilarity<Disease, Indiv> for Phrank<O>
 where
     Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
     Disease: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
-    Feature: GetTermID<TermID = O::TermID> + Sync,
+    Feature: GetTermID<O::TermID> + Sync,
     O::TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs + Sync,
 {
