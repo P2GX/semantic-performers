@@ -6,4 +6,5 @@ pub mod sim_matrix;
 pub(crate) mod test_utils;
 pub mod traits;
 
+pub(crate) mod cohort_similarity_computer;
 pub mod ic;

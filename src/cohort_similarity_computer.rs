@@ -22,7 +22,7 @@ where
     SimFn: ComputePairSimilarity<<Indiv as GetFeatures>::Feature> + Sync,
 {
     fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
-        let mut matrix = SimMatrix::new(cohort.len());
+        let mut matrix = SimMatrix::new(cohort);
 
         // Each row is a disjoint slice of the matrix storage, so threads write
         // their scores in place. row[0] is the diagonal (left at 0.0);
