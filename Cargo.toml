@@ -1,5 +1,5 @@
 [package]
-authors = ["Daniel Danis <daniel.danis@bih-charite.de>", "Rouven Reuter <Rouven.Reuter@proton.me>", "Peter Robinson"]
+authors = ["Rouven Reuter <Rouven.Reuter@proton.me>", "Daniel Danis <daniel.danis@bih-charite.de>", "Peter Robinson"]
 description = "A crate that unifies algorithms for semantic similarity"
 edition = "2024"
 homepage = "https://robinsongroup.github.io/"
@@ -8,3 +8,6 @@ name = "semper"
 version = "0.1.0"
 
 [dependencies]
+rayon = "1.12.0"
+thiserror = "2.0.21"
+ontolius = "0.8.1"
