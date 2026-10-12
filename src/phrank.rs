@@ -7,8 +7,9 @@ use crate::sim_matrix::{RectSimMatrix, SimMatrix};
 use crate::traits::{
     CohortSimilarity, CrossSimilarity, GetFeatures, GetTermID, IdentifyEntity, PairSimilarity,
 };
+use std::cmp::Ordering;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -25,10 +26,10 @@ impl<O: GetAncestorIDs> Phrank<O> {
         Ok(Phrank { ontology, ic })
     }
 
-    fn single_closure<'i>(
-        &'i self,
-        term_ids: &'i [&O::TermID],
-    ) -> Result<HashSet<&'i O::TermID>, SemperError>
+    fn single_closure<'a>(
+        &'a self,
+        term_ids: &[&'a <O as GetAncestorIDs>::TermID],
+    ) -> Result<HashSet<&'a O::TermID>, SemperError>
     where
         O::TermID: Eq + Hash,
         O: GetAncestorIDs,
@@ -43,6 +44,30 @@ impl<O: GetAncestorIDs> Phrank<O> {
         }
 
         Ok(closure)
+    }
+
+    fn close<'a, E, ID>(
+        &'a self,
+        entity: &'a E,
+        numbers: &mut TermNumbers<'a, O::TermID>,
+    ) -> Result<ClosedEntity<'a, ID>, SemperError>
+    where
+        E: IdentifyEntity<ID> + GetFeatures,
+        E::Feature: GetTermID<O::TermID>,
+        <O as GetAncestorIDs>::TermID: Eq + Hash + Clone,
+    {
+        let term_ids: Vec<&O::TermID> = entity.features().iter().map(|f| f.term_id()).collect();
+        let mut closure: Vec<u32> = self
+            .single_closure(&term_ids)?
+            .into_iter()
+            .map(|term| numbers.number(term))
+            .collect();
+        closure.sort_unstable();
+
+        Ok(ClosedEntity {
+            id: entity.entity_id(),
+            closure,
+        })
     }
 }
 
@@ -78,13 +103,28 @@ impl<ID, E, O> CohortSimilarity<ID, E> for Phrank<O>
 where
     E: IdentifyEntity<ID> + GetFeatures + Sync,
     E::Feature: GetTermID<O::TermID>,
-    O::TermID: Hash + Eq + Sync + Debug,
+    O::TermID: Hash + Eq + Sync + Debug + Clone,
     O: GetAncestorIDs + Sync,
-    ID: Clone + Eq + Hash,
+    ID: Clone + Eq + Hash + Sync,
 {
     fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError> {
-        let csm = CohortSimilarityComputer::new(self);
-        csm.cohort_similarity(cohort)
+        let mut numbers = TermNumbers::default();
+        let closed_cohort: Vec<ClosedEntity<ID>> = cohort
+            .iter()
+            .map(|disease| self.close(disease, &mut numbers))
+            .collect::<Result<_, _>>()?;
+
+        let overlap = ClosureOverlap {
+            ic: numbers
+                .term_to_id
+                .keys()
+                .map(|term| self.ic.get(term))
+                .collect(),
+            terms: numbers.term_to_id.values().collect(),
+        };
+
+        let csm = CohortSimilarityComputer::new(&overlap);
+        csm.cohort_similarity(closed_cohort.as_slice())
     }
 }
 
@@ -93,17 +133,105 @@ where
     E: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
     E2: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
     F: GetTermID<O::TermID> + Sync,
-    O::TermID: Hash + Eq + Sync + Debug,
+    O::TermID: Hash + Eq + Sync + Debug + Clone,
     O: GetAncestorIDs + Sync,
-    ID: Clone + Eq + Hash,
+    ID: Clone + Eq + Hash + Sync,
 {
     fn cross_similarity(
         &self,
         diseases: &[E2],
         cohort: &[E],
     ) -> Result<RectSimMatrix<ID>, SemperError> {
-        let csc: CrossSimilarityComputer<_, F> = CrossSimilarityComputer::new(self);
-        csc.cross_similarity(diseases, cohort)
+        let mut numbers = TermNumbers::default();
+        let closed_diseases: Vec<ClosedEntity<ID>> = diseases
+            .iter()
+            .map(|disease| self.close(disease, &mut numbers))
+            .collect::<Result<_, _>>()?;
+        let closed_cohort: Vec<ClosedEntity<ID>> = cohort
+            .iter()
+            .map(|e| self.close(e, &mut numbers))
+            .collect::<Result<_, _>>()?;
+
+        let overlap = ClosureOverlap {
+            ic: numbers
+                .term_to_id
+                .keys()
+                .map(|term| self.ic.get(term))
+                .collect(),
+            terms: numbers.term_to_id.values().collect(),
+        };
+
+        let csc = CrossSimilarityComputer::new(&overlap);
+        csc.cross_similarity(closed_diseases.as_slice(), closed_cohort.as_slice())
+    }
+}
+
+struct TermNumbers<'t, T> {
+    term_to_id: HashMap<&'t T, u32>,
+    term_count: u32,
+}
+
+impl<T> Default for TermNumbers<'_, T> {
+    fn default() -> Self {
+        Self {
+            term_to_id: HashMap::new(),
+            term_count: 0,
+        }
+    }
+}
+
+impl<'a, T: Eq + Hash> TermNumbers<'a, T> {
+    fn number(&mut self, term: &'a T) -> u32 {
+        *self.term_to_id.entry(term).or_insert_with(|| {
+            self.term_count += 1;
+            self.term_count - 1
+        })
+    }
+}
+
+struct ClosedEntity<'a, ID> {
+    id: &'a ID,
+    closure: Vec<u32>,
+}
+
+impl<ID> IdentifyEntity<ID> for ClosedEntity<'_, ID> {
+    fn entity_id(&self) -> &ID {
+        self.id
+    }
+}
+
+impl<ID> GetFeatures for ClosedEntity<'_, ID> {
+    type Feature = u32;
+
+    fn features(&self) -> &[u32] {
+        &self.closure
+    }
+}
+
+struct ClosureOverlap<'a, T> {
+    ic: Vec<Option<f64>>,
+    terms: Vec<&'a T>,
+}
+
+impl<T: Debug> PairSimilarity<u32> for ClosureOverlap<'_, T> {
+    fn pair_similarity(&self, a: &[u32], b: &[u32]) -> Result<f64, SemperError> {
+        let (mut i, mut j) = (0, 0);
+        let mut sum = 0.0;
+        while i < a.len() && j < b.len() {
+            match a[i].cmp(&b[j]) {
+                Ordering::Less => i += 1,
+                Ordering::Greater => j += 1,
+                Ordering::Equal => {
+                    let term = a[i] as usize;
+                    sum += self.ic[term].ok_or_else(|| {
+                        SemperError::MissingInformationContent(format!("{:?}", self.terms[term]))
+                    })?;
+                    i += 1;
+                    j += 1;
+                }
+            }
+        }
+        Ok(sum)
     }
 }
 
