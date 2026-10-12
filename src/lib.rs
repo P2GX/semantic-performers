@@ -10,3 +10,4 @@ pub(crate) mod cohort_similarity_computer;
 pub(crate) mod cross_similarity_computer;
 pub mod entity;
 pub mod ic;
+pub mod phenopacket_support;
