@@ -1,28 +1,28 @@
 use crate::error::SemperError;
 use crate::sim_matrix::{RectSimMatrix, SimMatrix};
 
-pub trait PairSimilarity<Feature> {
-    fn pair_similarity(
+pub trait PairSimilarity<F> {
+    fn pair_similarity(&self, features_a: &[F], features_b: &[F]) -> Result<f64, SemperError>;
+}
+
+pub trait CohortSimilarity<ID, E> {
+    fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError>;
+}
+
+pub trait CrossSimilarity<ID, Row, Col> {
+    fn cross_similarity(
         &self,
-        features_a: &[Feature],
-        features_b: &[Feature],
-    ) -> Result<f64, SemperError>;
+        rows: &[Row],
+        cols: &[Col],
+    ) -> Result<RectSimMatrix<ID>, SemperError>;
 }
 
-pub trait CohortSimilarity<Indiv> {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
+pub trait IdentifyEntity<ID: ?Sized> {
+    fn entity_id(&self) -> &ID;
 }
 
-pub trait CrossSimilarity<Row, Col> {
-    fn cross_similarity(&self, rows: &[Row], cols: &[Col]) -> Result<RectSimMatrix, SemperError>;
-}
-
-pub trait IdentifyEntity {
-    fn entity_id(&self) -> &str;
-}
-
-impl<T: IdentifyEntity + ?Sized> IdentifyEntity for &T {
-    fn entity_id(&self) -> &str {
+impl<ID, T: IdentifyEntity<ID> + ?Sized> IdentifyEntity<ID> for &T {
+    fn entity_id(&self) -> &ID {
         (**self).entity_id()
     }
 }
@@ -33,20 +33,16 @@ pub trait GetTermIDs {
 }
 
 pub trait GetFeatures {
-    type Feature: GetTermID;
+    type Feature;
     fn features(&self) -> &[Self::Feature];
 }
 
-pub trait GetTermID {
-    type TermID: ?Sized;
-
-    fn term_id(&self) -> &Self::TermID;
+pub trait GetTermID<TID> {
+    fn term_id(&self) -> &TID;
 }
 
-impl<T: GetTermID + ?Sized> GetTermID for &T {
-    type TermID = T::TermID;
-
-    fn term_id(&self) -> &T::TermID {
+impl<TID: GetTermID<TID>> GetTermID<TID> for &TID {
+    fn term_id(&self) -> &TID {
         (**self).term_id()
     }
 }

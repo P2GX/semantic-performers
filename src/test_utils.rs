@@ -1,7 +1,7 @@
 use crate::error::SemperError;
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::GetAncestorIDs;
-use crate::traits::{GetFeatures, GetTermID, IdentifyEntity, PairSimilarity};
+use crate::traits::{GetTermID, PairSimilarity};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -133,46 +133,9 @@ impl GetAncestorIDs for MockOntology {
     }
 }
 
-impl GetTermID for String {
-    type TermID = String;
-
-    fn term_id(&self) -> &Self::TermID {
+impl GetTermID<String> for String {
+    fn term_id(&self) -> &String {
         self
-    }
-}
-
-// TODO: Make actual class
-pub(crate) struct Entity {
-    pub id: String,
-    pub features: Vec<String>,
-}
-
-impl Entity {
-    pub(crate) fn new(id: &str, features: &[&str]) -> Self {
-        Self {
-            id: id.to_string(),
-            features: features.iter().map(|f| f.to_string()).collect(),
-        }
-    }
-
-    pub(crate) fn with_len(id: impl Into<String>, n: usize) -> Self {
-        Self {
-            id: id.into(),
-            features: vec!["A".to_string(); n],
-        }
-    }
-}
-
-impl IdentifyEntity for Entity {
-    fn entity_id(&self) -> &str {
-        &self.id
-    }
-}
-
-impl GetFeatures for Entity {
-    type Feature = String;
-    fn features(&self) -> &[String] {
-        &self.features
     }
 }
 
