@@ -9,20 +9,24 @@ pub trait PairSimilarity<Feature> {
     ) -> Result<f64, SemperError>;
 }
 
-pub trait CohortSimilarity<Indiv> {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError>;
+pub trait CohortSimilarity<ID, Indiv> {
+    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix<ID>, SemperError>;
 }
 
-pub trait CrossSimilarity<Row, Col> {
-    fn cross_similarity(&self, rows: &[Row], cols: &[Col]) -> Result<RectSimMatrix, SemperError>;
+pub trait CrossSimilarity<ID, Row, Col> {
+    fn cross_similarity(
+        &self,
+        rows: &[Row],
+        cols: &[Col],
+    ) -> Result<RectSimMatrix<ID>, SemperError>;
 }
 
-pub trait IdentifyEntity {
-    fn entity_id(&self) -> &str;
+pub trait IdentifyEntity<ID: ?Sized> {
+    fn entity_id(&self) -> &ID;
 }
 
-impl<T: IdentifyEntity + ?Sized> IdentifyEntity for &T {
-    fn entity_id(&self) -> &str {
+impl<ID, T: IdentifyEntity<ID> + ?Sized> IdentifyEntity<ID> for &T {
+    fn entity_id(&self) -> &ID {
         (**self).entity_id()
     }
 }

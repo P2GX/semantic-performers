@@ -3,6 +3,7 @@ use crate::sim_matrix::SimMatrix;
 use crate::traits::{CohortSimilarity, GetFeatures, IdentifyEntity, PairSimilarity};
 use rayon::iter::IntoParallelIterator;
 use rayon::iter::{IndexedParallelIterator, ParallelIterator};
+use std::hash::Hash;
 use std::marker::PhantomData;
 
 pub(crate) struct CohortSimilarityComputer<'a, SimFn, Indiv, Feature> {
@@ -21,13 +22,14 @@ impl<'a, SimFn, Indiv, Feature> CohortSimilarityComputer<'a, SimFn, Indiv, Featu
     }
 }
 
-impl<'a, SimFn, Indiv, Feature> CohortSimilarity<Indiv>
+impl<'a, ID, SimFn, Indiv, Feature> CohortSimilarity<ID, Indiv>
     for CohortSimilarityComputer<'a, SimFn, Indiv, Feature>
 where
-    Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
+    Indiv: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
     SimFn: PairSimilarity<Feature> + Sync,
+    ID: Clone + Eq + Hash,
 {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
+    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix<ID>, SemperError> {
         let mut matrix = SimMatrix::new(cohort);
 
         // Each row is a disjoint slice of the matrix storage, so threads write
@@ -60,7 +62,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::atomic::Ordering;
 
-    fn to_rows(matrix: &mut SimMatrix) -> Vec<Vec<f64>> {
+    fn to_rows<ID: Clone + Eq + Hash>(matrix: &mut SimMatrix<ID>) -> Vec<Vec<f64>> {
         matrix
             .rows_mut()
             .into_iter()
@@ -70,7 +72,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_rows_are_triangular() {
-        let cohort: Vec<Entity<String>> = (0..4)
+        let cohort: Vec<Entity<String, String>> = (0..4)
             .map(|i| Entity::new(format!("P{i}"), vec!["A".to_string()]))
             .collect();
 
@@ -83,7 +85,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_diagonal_stays_zero() {
-        let cohort: Vec<Entity<String>> = (0..4)
+        let cohort: Vec<Entity<String, String>> = (0..4)
             .map(|i| Entity::new(format!("P{i}"), vec!["A".to_string(), "B".to_string()]))
             .collect();
 
@@ -98,7 +100,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_cell_placement_and_argument_order() {
-        let cohort: Vec<Entity<String>> = (0..3)
+        let cohort: Vec<Entity<String, String>> = (0..3)
             .map(|i| Entity::new(format!("P{i}"), vec!["A".to_string(); i + 1]))
             .collect();
 
@@ -114,7 +116,7 @@ mod tests {
     #[test]
     fn test_cohort_similarity_row_order_preserved_under_parallelism() {
         let n = 300;
-        let cohort: Vec<Entity<String>> = (0..n)
+        let cohort: Vec<Entity<String, String>> = (0..n)
             .map(|i| Entity::new(format!("P{i}"), vec!["A".to_string(); i % 7]))
             .collect();
 
@@ -137,7 +139,7 @@ mod tests {
     #[test]
     fn test_cohort_similarity_calls_sim_fn_once_per_pair() {
         let n = 6;
-        let cohort: Vec<Entity<String>> = (0..n)
+        let cohort: Vec<Entity<String, String>> = (0..n)
             .map(|i| Entity::new(format!("P{i}"), vec!["A".to_string()]))
             .collect();
 
@@ -150,7 +152,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_empty_cohort() {
-        let cohort: Vec<Entity<String>> = vec![];
+        let cohort: Vec<Entity<String, String>> = vec![];
 
         let sim = CountingSim::default();
         let computer = CohortSimilarityComputer::new(&sim);
@@ -162,7 +164,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_single_individual() {
-        let cohort = vec![Entity::new("P1", vec!["A".to_string()])];
+        let cohort: Vec<Entity<String, String>> = vec![Entity::new("P1", vec!["A".to_string()])];
 
         let sim = CountingSim::default();
         let computer = CohortSimilarityComputer::new(&sim);
@@ -174,7 +176,7 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_two_individuals() {
-        let cohort = vec![
+        let cohort: Vec<Entity<String, String>> = vec![
             Entity::new("P1", vec!["A".to_string()]),
             Entity::new("P2", vec!["A".to_string(), "B".to_string()]),
         ];
@@ -187,8 +189,8 @@ mod tests {
 
     #[test]
     fn test_cohort_similarity_entities_without_features() {
-        let cohort = vec![
-            Entity::<String>::new("P1", Vec::<String>::new()),
+        let cohort: Vec<Entity<String, String>> = vec![
+            Entity::<String, String>::new("P1", Vec::<String>::new()),
             Entity::new("P2", Vec::<String>::new()),
         ];
 
@@ -212,7 +214,7 @@ mod tests {
     fn test_cohort_similarity_matches_phrank_pair_similarity() {
         let phrank = phrank();
         let cohort = vec![
-            Entity::<String>::new("P1", vec!["A".to_string(), "B".to_string()]),
+            Entity::<String, String>::new("P1", vec!["A".to_string(), "B".to_string()]),
             Entity::new("P2", vec!["C".to_string(), "D".to_string()]),
             Entity::new("P3", vec!["B".to_string(), "E".to_string()]),
         ];

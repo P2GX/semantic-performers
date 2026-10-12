@@ -3,6 +3,7 @@ use crate::sim_matrix::RectSimMatrix;
 use crate::traits::{CrossSimilarity, GetFeatures, IdentifyEntity, PairSimilarity};
 use rayon::iter::{IndexedParallelIterator, ParallelIterator};
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
+use std::hash::Hash;
 use std::marker::PhantomData;
 
 pub(crate) struct CrossSimilarityComputer<'a, SimFn, Feature> {
@@ -19,19 +20,20 @@ impl<'a, SimFn, Feature> CrossSimilarityComputer<'a, SimFn, Feature> {
     }
 }
 
-impl<SimFn, Disease, Indiv, Feature> CrossSimilarity<Disease, Indiv>
+impl<SimFn, ID, Disease, Indiv, Feature> CrossSimilarity<ID, Disease, Indiv>
     for CrossSimilarityComputer<'_, SimFn, Feature>
 where
-    Disease: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
-    Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
+    Disease: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
+    Indiv: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
     SimFn: PairSimilarity<Feature> + Sync,
     Feature: Sync,
+    ID: Clone + Eq + Hash,
 {
     fn cross_similarity(
         &self,
         diseases: &[Disease],
         cohort: &[Indiv],
-    ) -> Result<RectSimMatrix, SemperError> {
+    ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut matrix = RectSimMatrix::from_ids(
             diseases.iter().map(|d| d.entity_id().to_owned()),
             cohort.iter().map(|r| r.entity_id().to_owned()),
@@ -64,7 +66,12 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::atomic::Ordering;
 
-    fn to_rows(matrix: &mut RectSimMatrix) -> Vec<Vec<f64>> {
+    fn to_rows<ID>(matrix: &mut RectSimMatrix<ID>) -> Vec<Vec<f64>>
+    where
+        ID: Clone,
+        ID: Eq,
+        ID: Hash,
+    {
         matrix
             .rows_mut()
             .into_iter()
@@ -75,7 +82,7 @@ mod tests {
     #[test]
     fn test_cross_similarity_shape_rows_are_diseases_cols_are_cohort() {
         let diseases = vec![
-            Entity::new("D1", vec!["A".to_string()]),
+            Entity::<String, String>::new("D1", vec!["A".to_string()]),
             Entity::new("D2", &["B".to_string()]),
         ];
         let cohort = vec![
@@ -95,7 +102,7 @@ mod tests {
     #[test]
     fn test_cross_similarity_cell_placement_and_argument_order() {
         let diseases = vec![
-            Entity::new("D1", &["A".to_string()]),
+            Entity::<String, String>::new("D1", &["A".to_string()]),
             Entity::new("D2", &["A".to_string(), "B".to_string()]),
         ];
         let cohort = vec![
@@ -115,7 +122,7 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_row_order_preserved_under_parallelism() {
-        let diseases: Vec<Entity<String>> = (0..500)
+        let diseases: Vec<Entity<String, String>> = (0..500)
             .map(|i| Entity::new(format!("D{i}"), vec!["A".to_string(); i % 7]))
             .collect();
         let cohort = vec![
@@ -136,7 +143,7 @@ mod tests {
     #[test]
     fn test_cross_similarity_calls_sim_fn_once_per_cell() {
         let diseases = vec![
-            Entity::new("D1", &["A".to_string()]),
+            Entity::<String, String>::new("D1", &["A".to_string()]),
             Entity::new("D2", &["B".to_string()]),
             Entity::new("D3", &["C".to_string()]),
         ];
@@ -154,7 +161,7 @@ mod tests {
 
     #[test]
     fn test_cross_similarity_empty_diseases() {
-        let diseases: Vec<Entity<String>> = vec![];
+        let diseases: Vec<Entity<String, String>> = vec![];
         let cohort = vec![Entity::new("P1", &["A".to_string()])];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
@@ -169,7 +176,7 @@ mod tests {
             Entity::new("D1", &["A".to_string()]),
             Entity::new("D2", &["B".to_string()]),
         ];
-        let cohort: Vec<Entity<String>> = vec![];
+        let cohort: Vec<Entity<String, String>> = vec![];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
         let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
@@ -183,7 +190,8 @@ mod tests {
         let cohort = vec![Entity::new("P1", Vec::<String>::new())];
 
         let computer = CrossSimilarityComputer::new(&LenSim);
-        let mut matrix = computer.cross_similarity(&diseases, &cohort).unwrap();
+        let mut matrix: RectSimMatrix<String> =
+            computer.cross_similarity(&diseases, &cohort).unwrap();
 
         assert_eq!(to_rows(&mut matrix), vec![vec![0.0]]);
     }
@@ -202,7 +210,7 @@ mod tests {
     fn test_cross_similarity_matches_phrank_pair_similarity() {
         let phrank = phrank();
         let diseases = vec![
-            Entity::<String>::new("D1", &["A".to_string(), "B".to_string()]),
+            Entity::<String, String>::new("D1", &["A".to_string(), "B".to_string()]),
             Entity::new("D2", &["C".to_string(), "D".to_string()]),
         ];
         let cohort = vec![

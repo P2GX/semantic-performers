@@ -78,32 +78,34 @@ where
     }
 }
 
-impl<Indiv, O> CohortSimilarity<Indiv> for Phrank<O>
+impl<ID, Indiv, O> CohortSimilarity<ID, Indiv> for Phrank<O>
 where
-    Indiv: IdentifyEntity + GetFeatures + Sync,
+    Indiv: IdentifyEntity<ID> + GetFeatures + Sync,
     Indiv::Feature: GetTermID<O::TermID>,
     O::TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs + Sync,
+    ID: Clone + Eq + Hash,
 {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix, SemperError> {
+    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix<ID>, SemperError> {
         let csm = CohortSimilarityComputer::new(self);
         csm.cohort_similarity(cohort)
     }
 }
 
-impl<Indiv, O, Disease, Feature> CrossSimilarity<Disease, Indiv> for Phrank<O>
+impl<ID, Indiv, O, Disease, Feature> CrossSimilarity<ID, Disease, Indiv> for Phrank<O>
 where
-    Indiv: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
-    Disease: IdentifyEntity + GetFeatures<Feature = Feature> + Sync,
+    Indiv: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
+    Disease: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
     Feature: GetTermID<O::TermID> + Sync,
     O::TermID: Hash + Eq + Sync + Debug,
     O: GetAncestorIDs + Sync,
+    ID: Clone + Eq + Hash,
 {
     fn cross_similarity(
         &self,
         diseases: &[Disease],
         cohort: &[Indiv],
-    ) -> Result<RectSimMatrix, SemperError> {
+    ) -> Result<RectSimMatrix<ID>, SemperError> {
         let csc: CrossSimilarityComputer<_, Feature> = CrossSimilarityComputer::new(self);
         csc.cross_similarity(diseases, cohort)
     }
