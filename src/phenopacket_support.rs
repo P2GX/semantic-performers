@@ -1,5 +1,4 @@
 #![cfg(feature = "phenopackets")]
-
 use crate::entity::{Entity, Feature};
 use crate::error::SemperError;
 use phenopackets::schema::v2::Phenopacket;
