@@ -1,12 +1,12 @@
 use crate::traits::{GetFeatures, GetTermID, IdentifyEntity};
 
-pub struct Entity<ID, Feature> {
+pub struct Entity<ID, F> {
     id: ID,
-    features: Vec<Feature>,
+    features: Vec<F>,
 }
 
-impl<ID, Feature> Entity<ID, Feature> {
-    pub fn new(id: impl Into<ID>, features: impl IntoIterator<Item = impl Into<Feature>>) -> Self {
+impl<ID, F> Entity<ID, F> {
+    pub fn new(id: impl Into<ID>, features: impl IntoIterator<Item = impl Into<F>>) -> Self {
         Self {
             id: id.into(),
             features: features.into_iter().map(|f| f.into()).collect(),
@@ -14,43 +14,43 @@ impl<ID, Feature> Entity<ID, Feature> {
     }
 }
 
-impl<ID, Feature> IdentifyEntity<ID> for Entity<ID, Feature> {
+impl<ID, F> IdentifyEntity<ID> for Entity<ID, F> {
     fn entity_id(&self) -> &ID {
         &self.id
     }
 }
 
-impl<ID, Feature> GetFeatures for Entity<ID, Feature> {
-    type Feature = Feature;
+impl<ID, F> GetFeatures for Entity<ID, F> {
+    type Feature = F;
 
     fn features(&self) -> &[Self::Feature] {
         self.features.as_slice()
     }
 }
 
-pub struct Feature<TermID> {
-    term_id: TermID,
+pub struct Feature<TID> {
+    term_id: TID,
 }
 
-impl<TermID> Feature<TermID> {
-    pub fn new(term_id: TermID) -> Self {
+impl<TID> Feature<TID> {
+    pub fn new(term_id: TID) -> Self {
         Self { term_id }
     }
 }
 
-impl<TermID> GetTermID<TermID> for Feature<TermID> {
-    fn term_id(&self) -> &TermID {
+impl<TID> GetTermID<TID> for Feature<TID> {
+    fn term_id(&self) -> &TID {
         &self.term_id
     }
 }
 
-impl<ID, Feature, Features> From<(ID, Features)> for Entity<ID, Feature>
+impl<ID, F> From<(ID, F)> for Entity<ID, F>
 where
     ID: Into<ID>,
-    Features: IntoIterator,
-    Features::Item: Into<Feature>,
+    F: IntoIterator,
+    F::Item: Into<F>,
 {
-    fn from((id, features): (ID, Features)) -> Self {
+    fn from((id, features): (ID, F)) -> Self {
         Entity::new(id, features)
     }
 }

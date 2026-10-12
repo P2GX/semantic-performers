@@ -6,13 +6,13 @@ use rayon::iter::{IndexedParallelIterator, ParallelIterator};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-pub(crate) struct CohortSimilarityComputer<'a, SimFn, Indiv, Feature> {
+pub(crate) struct CohortSimilarityComputer<'a, SimFn, E, F> {
     sim_fn: &'a SimFn,
-    feature: PhantomData<Feature>,
-    indiv: PhantomData<Indiv>,
+    feature: PhantomData<F>,
+    indiv: PhantomData<E>,
 }
 
-impl<'a, SimFn, Indiv, Feature> CohortSimilarityComputer<'a, SimFn, Indiv, Feature> {
+impl<'a, SimFn, E, F> CohortSimilarityComputer<'a, SimFn, E, F> {
     pub fn new(sim_fn: &'a SimFn) -> Self {
         Self {
             sim_fn,
@@ -22,14 +22,13 @@ impl<'a, SimFn, Indiv, Feature> CohortSimilarityComputer<'a, SimFn, Indiv, Featu
     }
 }
 
-impl<'a, ID, SimFn, Indiv, Feature> CohortSimilarity<ID, Indiv>
-    for CohortSimilarityComputer<'a, SimFn, Indiv, Feature>
+impl<'a, ID, SimFn, E, F> CohortSimilarity<ID, E> for CohortSimilarityComputer<'a, SimFn, E, F>
 where
-    Indiv: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
-    SimFn: PairSimilarity<Feature> + Sync,
+    E: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
+    SimFn: PairSimilarity<F> + Sync,
     ID: Clone + Eq + Hash,
 {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix<ID>, SemperError> {
+    fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError> {
         let mut matrix = SimMatrix::new(cohort);
 
         // Each row is a disjoint slice of the matrix storage, so threads write

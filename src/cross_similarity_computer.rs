@@ -6,12 +6,12 @@ use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
-pub(crate) struct CrossSimilarityComputer<'a, SimFn, Feature> {
+pub(crate) struct CrossSimilarityComputer<'a, SimFn, F> {
     sim_fn: &'a SimFn,
-    feature: PhantomData<Feature>,
+    feature: PhantomData<F>,
 }
 
-impl<'a, SimFn, Feature> CrossSimilarityComputer<'a, SimFn, Feature> {
+impl<'a, SimFn, F> CrossSimilarityComputer<'a, SimFn, F> {
     pub fn new(sim_fn: &'a SimFn) -> Self {
         Self {
             sim_fn,
@@ -20,19 +20,18 @@ impl<'a, SimFn, Feature> CrossSimilarityComputer<'a, SimFn, Feature> {
     }
 }
 
-impl<SimFn, ID, Disease, Indiv, Feature> CrossSimilarity<ID, Disease, Indiv>
-    for CrossSimilarityComputer<'_, SimFn, Feature>
+impl<SimFn, ID, E2, E, F> CrossSimilarity<ID, E2, E> for CrossSimilarityComputer<'_, SimFn, F>
 where
-    Disease: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
-    Indiv: IdentifyEntity<ID> + GetFeatures<Feature = Feature> + Sync,
-    SimFn: PairSimilarity<Feature> + Sync,
-    Feature: Sync,
+    E2: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
+    E: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
+    SimFn: PairSimilarity<F> + Sync,
+    F: Sync,
     ID: Clone + Eq + Hash,
 {
     fn cross_similarity(
         &self,
-        diseases: &[Disease],
-        cohort: &[Indiv],
+        diseases: &[E2],
+        cohort: &[E],
     ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut matrix = RectSimMatrix::from_ids(
             diseases.iter().map(|d| d.entity_id().to_owned()),

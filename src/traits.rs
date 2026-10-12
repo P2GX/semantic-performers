@@ -1,16 +1,12 @@
 use crate::error::SemperError;
 use crate::sim_matrix::{RectSimMatrix, SimMatrix};
 
-pub trait PairSimilarity<Feature> {
-    fn pair_similarity(
-        &self,
-        features_a: &[Feature],
-        features_b: &[Feature],
-    ) -> Result<f64, SemperError>;
+pub trait PairSimilarity<F> {
+    fn pair_similarity(&self, features_a: &[F], features_b: &[F]) -> Result<f64, SemperError>;
 }
 
-pub trait CohortSimilarity<ID, Indiv> {
-    fn cohort_similarity(&self, cohort: &[Indiv]) -> Result<SimMatrix<ID>, SemperError>;
+pub trait CohortSimilarity<ID, E> {
+    fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError>;
 }
 
 pub trait CrossSimilarity<ID, Row, Col> {
@@ -41,12 +37,12 @@ pub trait GetFeatures {
     fn features(&self) -> &[Self::Feature];
 }
 
-pub trait GetTermID<TermID> {
-    fn term_id(&self) -> &TermID;
+pub trait GetTermID<TID> {
+    fn term_id(&self) -> &TID;
 }
 
-impl<T: GetTermID<T>> GetTermID<T> for &T {
-    fn term_id(&self) -> &T {
+impl<TID: GetTermID<TID>> GetTermID<TID> for &TID {
+    fn term_id(&self) -> &TID {
         (**self).term_id()
     }
 }
