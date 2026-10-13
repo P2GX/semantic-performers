@@ -271,7 +271,7 @@ where
             let denom = if direct_ancestors.is_empty() {
                 n_entities
             } else {
-                let annotated_entities: Vec<&FoldHashSet<&ID>> = direct_ancestors
+                let mut annotated_entities: Vec<&FoldHashSet<&ID>> = direct_ancestors
                     .iter()
                     .map(|p| {
                         annotated
@@ -286,11 +286,12 @@ where
                 if annotated_entities.len() == 1 {
                     annotated_entities[0].len() as f64
                 } else {
-                    let mut union: FoldHashSet<&ID> = FoldHashSet::default();
-                    for s in &annotated_entities {
-                        union.extend(s.iter());
-                    }
-                    union.len() as f64
+                    annotated_entities.sort_unstable_by_key(|s| s.len());
+                    let (smallest, rest) = annotated_entities.split_first().unwrap();
+                    smallest
+                        .iter()
+                        .filter(|id| rest.iter().all(|s| s.contains(*id)))
+                        .count() as f64
                 }
             };
 
