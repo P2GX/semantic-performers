@@ -9,7 +9,9 @@ use crate::traits::{
 };
 use std::cmp::Ordering;
 
-use std::collections::{HashMap, HashSet};
+use foldhash::{HashMap as FoldHashMap, HashSetExt};
+
+use foldhash::HashSet as FoldHashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -29,12 +31,12 @@ impl<O: GetAncestorIDs> Phrank<O> {
     fn single_closure<'a>(
         &'a self,
         term_ids: &[&'a <O as GetAncestorIDs>::TermID],
-    ) -> Result<HashSet<&'a O::TermID>, SemperError>
+    ) -> Result<FoldHashSet<&'a O::TermID>, SemperError>
     where
         O::TermID: Eq + Hash,
         O: GetAncestorIDs,
     {
-        let mut closure: HashSet<&O::TermID> = HashSet::new();
+        let mut closure: FoldHashSet<&O::TermID> = FoldHashSet::with_capacity(term_ids.len());
         for feature_id in term_ids {
             closure.insert(feature_id);
 
@@ -83,8 +85,8 @@ where
         let term_ids_b: Vec<&O::TermID> =
             features_b.iter().map(|feature| feature.term_id()).collect();
 
-        let closure_a: HashSet<&O::TermID> = self.single_closure(term_ids_a.as_slice())?;
-        let closure_b: HashSet<&O::TermID> = self.single_closure(term_ids_b.as_slice())?;
+        let closure_a: FoldHashSet<&O::TermID> = self.single_closure(term_ids_a.as_slice())?;
+        let closure_b: FoldHashSet<&O::TermID> = self.single_closure(term_ids_b.as_slice())?;
 
         closure_a
             .intersection(&closure_b)
@@ -167,14 +169,14 @@ where
 }
 
 struct TermNumbers<'t, T> {
-    term_to_id: HashMap<&'t T, u32>,
+    term_to_id: FoldHashMap<&'t T, u32>,
     term_count: u32,
 }
 
 impl<T> Default for TermNumbers<'_, T> {
     fn default() -> Self {
         Self {
-            term_to_id: HashMap::new(),
+            term_to_id: FoldHashMap::default(),
             term_count: 0,
         }
     }
@@ -312,7 +314,7 @@ mod tests {
 
         assert_eq!(
             closure,
-            HashSet::from_iter(vec![
+            FoldHashSet::from_iter(vec![
                 &"I".to_string(),
                 &"F".to_string(),
                 &"G".to_string(),
@@ -333,6 +335,6 @@ mod tests {
         let phrank = Phrank::new(ontology, ic).unwrap();
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
-        assert_eq!(closure, HashSet::from_iter(vec![&"A".to_string()]));
+        assert_eq!(closure, FoldHashSet::from_iter(vec![&"A".to_string()]));
     }
 }
