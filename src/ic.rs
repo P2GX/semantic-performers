@@ -1,3 +1,41 @@
+//! Information content (IC) of ontology terms, estimated from an annotated corpus.
+//!
+//! The information content of a term measures how *specific* (or surprising) it is
+//! to observe that term among a set of annotated entities: the rarer the term, the
+//! higher its IC. IC values are the building block of most information-theoretic
+//! semantic similarity measures.
+//!
+//! Two flavors are provided, distinguished at the type level by a marker type so
+//! that one cannot accidentally be passed where the other is expected:
+//!
+//! | Marker            | Definition                              | Typical consumers                  |
+//! |-------------------|-----------------------------------------|------------------------------------|
+//! | [`MarginalIC`]    | `IC(φ) = -log2(|G_φ| / |G|)`            | Resnik, Lin, Jiang–Conrath, ...    |
+//! | [`ConditionalIC`] | `IC(φ) = -log2(|G_φ| / |G_pa(φ)|)`      | Phrank                             |
+//!
+//! where
+//!
+//! * `G` is the set of all entities in the corpus,
+//! * `G_φ` is the set of entities annotated with `φ` **or any of its descendants**
+//!   (the true-path rule: an annotation to a term implies annotation to all of its
+//!   ancestors), and
+//! * `G_pa(φ)` is the set of entities annotated with **every** direct parent of `φ`.
+//!
+//! IC values are in bits (base-2 logarithm) and are always `>= 0`.
+//!
+//! # Annotation propagation
+//!
+//! Both constructors propagate each entity's features up the ontology: an entity
+//! annotated with `φ` is counted as annotated with `φ` and with every ancestor of
+//! `φ`. Each entity is counted **at most once per term**, no matter how many of its
+//! features share that term in their ancestor closure.
+//!
+//! # Terms without IC
+//!
+//! Only terms reached by at least one entity's annotation closure receive a value.
+//! Terms that no entity is annotated with (directly or via a descendant) have no
+//! entry, and [`InformationContent::get`] returns `None` for them. This avoids the
+//! `-log2(0) = ∞` case; callers decide how to treat such terms.
 use crate::error::SemperError;
 use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use crate::traits::{GetFeatures, GetTermID, IdentifyEntity};
@@ -9,8 +47,8 @@ use std::hash::Hash;
 use std::iter::once;
 use std::marker::PhantomData;
 
-pub struct MarginalIC; // -log2(|G_φ| / |G|) - Resnik, Lin, Jiang–Conrath, ...
-pub struct ConditionalIC; // -log2(|G_φ| / |G_pa(φ)|) - Phrank
+pub struct MarginalIC;
+pub struct ConditionalIC;
 
 #[derive(Clone, Debug)]
 pub struct InformationContent<TID, Kind> {
@@ -18,10 +56,29 @@ pub struct InformationContent<TID, Kind> {
     _kind: PhantomData<Kind>,
 }
 
+/// A table of information content values, keyed by term ID.
+///
+/// `TID` is the ontology's term identifier type. `Kind` is a zero-sized marker,
+/// either [`MarginalIC`] or [`ConditionalIC`], recording which definition produced
+/// the values. The two kinds are not interchangeable: a similarity measure that
+/// needs marginal IC can require `InformationContent<TID, MarginalIC>` in its
+/// signature and the compiler will reject a conditional table.
+///
+/// Values are in bits and are non-negative. A term missing from the table was not
+/// observed in the corpus (see the [module docs](self#terms-without-ic)).
 impl<TID, Kind> InformationContent<TID, Kind>
 where
     TID: Eq + Hash,
 {
+    /// Builds a table directly from `(term, ic)` pairs.
+    ///
+    /// No validation is performed: the caller is responsible for ensuring the
+    /// values actually follow the definition implied by `Kind`. If a term appears
+    /// more than once, the last value wins.
+    ///
+    /// Prefer [`marginal_ic`](Self::marginal_ic) or
+    /// [`conditional_ic`](Self::conditional_ic) to compute values from a corpus;
+    /// use this to load precomputed tables.
     pub fn new(ic: impl IntoIterator<Item = (TID, f64)>) -> Self {
         Self {
             inner: FoldHashMap::from_iter(ic),
@@ -37,6 +94,46 @@ where
         self.inner.insert(key.into(), value);
     }
 
+    /// Computes marginal information content from an annotated corpus.
+    ///
+    /// For every term `φ` reached by at least one entity's annotation closure:
+    ///
+    /// ```text
+    /// IC(φ) = -log2(|G_φ| / |G|)
+    /// ```
+    ///
+    /// where `|G|` is `entities.len()` and `|G_φ|` is the number of distinct
+    /// entities annotated with `φ` or any descendant of `φ`.
+    ///
+    /// # Counting rules
+    ///
+    /// * Each feature's term is expanded to itself plus all of its ancestors.
+    /// * An entity contributes at most `1` to a term's count, even if several of
+    ///   its features share that term as an ancestor (e.g. an entity annotated with
+    ///   two sibling terms counts once towards their common parent).
+    /// * Entities are distinguished by [`IdentifyEntity::entity_id`]. Two entries in
+    ///   `entities` with the same ID are therefore merged for counting purposes,
+    ///   but each still counts towards `|G|`.
+    /// * Entities with no features still count towards `|G|`.
+    /// * Terms with a count of zero are omitted rather than given infinite IC.
+    ///
+    /// # Type parameters
+    ///
+    /// * `ID` – entity identifier type.
+    /// * `E` – entity type; exposes its features and its ID.
+    /// * `F` – feature type; maps to an ontology term ID.
+    /// * `O` – ontology; must be able to list the ancestors of a term.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any [`SemperError`] raised by the ontology while resolving
+    /// ancestors, e.g. when a feature refers to a term the ontology does not know.
+    ///
+    /// # Complexity
+    ///
+    /// Ancestor closures are memoised in a [`ClosureCache`], so each distinct term
+    /// is resolved against the ontology only once. Overall cost is roughly
+    /// proportional to the total size of all entities' annotation closures.
     pub fn marginal_ic<ID, E, F, O>(
         entities: &[E],
         ontology: &O,
@@ -80,6 +177,58 @@ where
         Ok(InformationContent::new(ic))
     }
 
+    /// Computes conditional (parent-relative) information content from an
+    /// annotated corpus, as used by Phrank.
+    ///
+    /// For every term `φ` reached by at least one entity's annotation closure:
+    ///
+    /// ```text
+    /// IC(φ) = -log2(|G_φ| / |G_pa(φ)|)
+    /// ```
+    ///
+    /// where `|G_φ|` is the number of distinct entities annotated with `φ` or any
+    /// of its descendants, and the denominator depends on `φ`'s direct parents:
+    ///
+    /// * **Root terms** (no direct parents): `|G|`, i.e. `entities.len()`. For
+    ///   roots, conditional and marginal IC coincide.
+    /// * **One parent `p`**: `|G_p|`.
+    /// * **Several parents `p₁ … pₖ`**: `|G_p₁ ∩ … ∩ G_pₖ|`, the entities annotated
+    ///   with *all* parents. Using the intersection (not the union) reflects that
+    ///   any entity annotated with `φ` is, by the true-path rule, necessarily
+    ///   annotated with every one of its parents.
+    ///
+    /// Because `G_φ ⊆ G_pa(φ)`, the ratio is at most `1` and every value is `>= 0`.
+    /// A value of `0` means `φ` adds no information beyond its parents: every
+    /// entity that has all the parents also has `φ`.
+    ///
+    /// Counting rules for entities (deduplication by ID, entities without
+    /// features, omitted unobserved terms) are the same as for
+    /// [`marginal_ic`](Self::marginal_ic).
+    ///
+    /// # Type parameters
+    ///
+    /// * `ID` – entity identifier type.
+    /// * `E` – entity type; exposes its features and its ID.
+    /// * `F` – feature type; maps to an ontology term ID.
+    /// * `O` – ontology; must be able to list both all ancestors and the direct
+    ///   parents of a term.
+    ///
+    /// # Errors
+    ///
+    /// * Propagates any [`SemperError`] raised by the ontology while resolving
+    ///   ancestors or direct parents.
+    /// * Returns [`SemperError::MissingInformationContent`] (carrying the parent's
+    ///   `Debug` representation) if a direct parent of an observed term has no
+    ///   annotated entities. This cannot happen when the ontology's
+    ///   [`GetAncestorIDs`] and [`GetDirectAncestorIDs`] implementations agree,
+    ///   so in practice it signals an inconsistent ontology.
+    ///
+    /// # Complexity
+    ///
+    /// Each observed term stores the set of entity IDs annotated with it, so
+    /// memory is proportional to the total size of all annotation closures. For
+    /// terms with several parents, the intersection is computed by scanning the
+    /// smallest parent set and probing the others.
     pub fn conditional_ic<ID, E, F, O>(
         entities: &[E],
         ontology: &O,
@@ -125,9 +274,12 @@ where
                 let mut annotated_entities: Vec<&FoldHashSet<&ID>> = direct_ancestors
                     .iter()
                     .map(|p| {
-                        annotated.get(p).ok_or_else(|| {
-                            SemperError::MissingInformationContent(format!("{:?}", p))
-                        })
+                        annotated
+                            .get(p)
+                            .ok_or_else(|| SemperError::InconsistentOntology {
+                                parent: format!("{:?}", p),
+                                term: format!("{:?}", term_id),
+                            })
                     })
                     .collect::<Result<Vec<&FoldHashSet<&ID>>, SemperError>>()?;
 
