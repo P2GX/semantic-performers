@@ -2,6 +2,7 @@ use crate::error::SemperError;
 use crate::ontology::error::OntologyError;
 use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use crate::traits::{GetTermID, PairSimilarity};
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -141,6 +142,24 @@ impl GetDirectAncestorIDs for MockOntology {
         id: &String,
     ) -> Result<impl Iterator<Item = &String>, OntologyError> {
         Ok(self.parents.get(id).into_iter().flatten())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct CountingOntology {
+    inner: MockOntology,
+    pub calls: Cell<usize>,
+}
+
+impl GetAncestorIDs for CountingOntology {
+    type TermID = String;
+
+    fn get_ancestor_ids(
+        &self,
+        id: &String,
+    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
+        self.calls.set(self.calls.get() + 1);
+        self.inner.get_ancestor_ids(id)
     }
 }
 

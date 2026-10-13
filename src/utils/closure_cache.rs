@@ -34,3 +34,57 @@ impl<'ont, TID, O> ClosureCache<'ont, TID, O> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::CountingOntology;
+
+    fn sorted(ids: &[&String]) -> Vec<String> {
+        let mut v: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        v.sort();
+        v
+    }
+
+    fn get(cache: &mut ClosureCache<String, CountingOntology>, id: &'static str) -> Vec<String> {
+        let id: &'static String = Box::leak(Box::new(id.to_string()));
+        sorted(cache.get_or_add_ancestors(id).unwrap())
+    }
+
+    #[test]
+    fn returns_transitive_ancestors_excluding_self() {
+        let ontology = CountingOntology::default();
+        let mut cache = ClosureCache::new(4, &ontology);
+
+        assert_eq!(get(&mut cache, "H"), ["A", "B", "D", "E"]);
+        assert_eq!(get(&mut cache, "I"), ["A", "B", "C", "E", "F", "G"]);
+        assert_eq!(get(&mut cache, "L"), ["K"]);
+    }
+
+    #[test]
+    fn roots_and_isolated_terms_have_no_ancestors() {
+        let ontology = CountingOntology::default();
+        let mut cache = ClosureCache::new(2, &ontology);
+
+        assert!(get(&mut cache, "A").is_empty());
+        assert!(get(&mut cache, "M").is_empty());
+    }
+
+    #[test]
+    fn queries_ontology_once_per_term() {
+        let ontology = CountingOntology::default();
+        let mut cache = ClosureCache::new(2, &ontology);
+
+        let first = get(&mut cache, "H");
+        assert_eq!(ontology.calls.get(), 1);
+
+        let second = get(&mut cache, "H");
+        assert_eq!(ontology.calls.get(), 1);
+        assert_eq!(first, second);
+
+        get(&mut cache, "I");
+        assert_eq!(ontology.calls.get(), 2);
+        assert_eq!(get(&mut cache, "H"), first);
+        assert_eq!(ontology.calls.get(), 2);
+    }
+}
