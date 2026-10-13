@@ -5,13 +5,13 @@ use std::collections::hash_map::Entry;
 use std::hash::Hash;
 
 #[derive(Clone, Debug)]
-pub(crate) struct ClosureCache<'a, TID, O> {
-    inner: FoldHashMap<&'a TID, Box<[&'a TID]>>,
-    ontology: &'a O,
+pub(crate) struct ClosureCache<'ont, TID, O> {
+    inner: FoldHashMap<&'ont TID, Box<[&'ont TID]>>,
+    ontology: &'ont O,
 }
 
-impl<'a, TID, O> ClosureCache<'a, TID, O> {
-    pub(crate) fn new(size: usize, ontology: &'a O) -> Self {
+impl<'ont, TID, O> ClosureCache<'ont, TID, O> {
+    pub(crate) fn new(size: usize, ontology: &'ont O) -> Self {
         Self {
             inner: FoldHashMap::with_capacity(size),
             ontology,
@@ -19,8 +19,8 @@ impl<'a, TID, O> ClosureCache<'a, TID, O> {
     }
     pub(crate) fn get_or_add_ancestors(
         &mut self,
-        term_id: &'a TID,
-    ) -> Result<&[&'a TID], SemperError>
+        term_id: &'ont TID,
+    ) -> Result<&[&'ont TID], SemperError>
     where
         O: GetAncestorIDs<TermID = TID>,
         TID: Hash + Eq,
@@ -28,7 +28,7 @@ impl<'a, TID, O> ClosureCache<'a, TID, O> {
         Ok(match self.inner.entry(term_id) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => {
-                let c: Box<[&'a TID]> = self.ontology.get_ancestor_ids(term_id)?.collect();
+                let c: Box<[&'ont TID]> = self.ontology.get_ancestor_ids(term_id)?.collect();
                 e.insert(c)
             }
         })
