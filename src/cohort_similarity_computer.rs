@@ -206,7 +206,7 @@ mod tests {
         ic.set("B", 100.0);
         ic.set("C", 0.5);
         ic.set("D", 0.5);
-        Phrank::new(ontology, ic).unwrap()
+        Phrank::new(ontology, ic)
     }
 
     #[test]
