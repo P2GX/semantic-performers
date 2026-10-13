@@ -1,14 +1,14 @@
-#![cfg(feature = "phenopackets")]
+//#![cfg(feature = "phenopackets")]
 use crate::entity::{Entity, Feature};
 use crate::error::SemperError;
 use phenopackets::schema::v2::Phenopacket;
-use std::fmt::Display;
+use std::fmt::{Debug, Display};
 use std::str::FromStr;
 
 impl<ID, TID> TryFrom<&Phenopacket> for Entity<ID, Feature<TID>>
 where
     TID: FromStr,
-    TID::Err: Display,
+    TID::Err: Display + Debug,
     ID: From<String>,
 {
     type Error = SemperError;
@@ -38,7 +38,7 @@ where
 impl<ID, TID> TryFrom<Phenopacket> for Entity<ID, Feature<TID>>
 where
     TID: FromStr,
-    TID::Err: Display,
+    TID::Err: Display + Debug,
     ID: From<String>,
 {
     type Error = SemperError;
@@ -53,7 +53,7 @@ pub fn entities_from_phenopackets<'a, ID, TID>(
 ) -> Result<Vec<Entity<ID, Feature<TID>>>, SemperError>
 where
     TID: FromStr,
-    TID::Err: Display,
+    TID::Err: Display + Debug,
     ID: From<String>,
 {
     pps.into_iter().map(Entity::try_from).collect()

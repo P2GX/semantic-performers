@@ -13,8 +13,6 @@ thiserror = "2.0.21"
 ontolius = "0.8.1"
 foldhash = "0.2.0"
 
-phenopackets = { version = "0.2.2-post2", optional = true }
-
-
-[features]
-phenopackets = ["dep:phenopackets"]
+phenopackets = { version = "0.2.2-post2", features = ["serde"] }
+walkdir = "2.5.0"
+serde_json = "1.0.151"

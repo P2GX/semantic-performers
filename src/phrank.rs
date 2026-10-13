@@ -21,11 +21,8 @@ pub struct Phrank<O: GetAncestorIDs> {
 }
 
 impl<O: GetAncestorIDs> Phrank<O> {
-    pub fn new(
-        ontology: O,
-        ic: InformationContent<O::TermID, ConditionalIC>,
-    ) -> Result<Self, SemperError> {
-        Ok(Phrank { ontology, ic })
+    pub fn new(ontology: O, ic: InformationContent<O::TermID, ConditionalIC>) -> Self {
+        Phrank { ontology, ic }
     }
 
     fn single_closure<'a>(
@@ -130,11 +127,12 @@ where
     }
 }
 
-impl<ID, E, O, E2, F> CrossSimilarity<ID, E2, E> for Phrank<O>
+impl<ID, E, O, E2, F1, F2> CrossSimilarity<ID, E2, E> for Phrank<O>
 where
-    E: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
-    E2: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
-    F: GetTermID<O::TermID> + Sync,
+    E: IdentifyEntity<ID> + GetFeatures<Feature = F1> + Sync,
+    E2: IdentifyEntity<ID> + GetFeatures<Feature = F2> + Sync,
+    F1: GetTermID<O::TermID> + Sync,
+    F2: GetTermID<O::TermID> + Sync,
     O::TermID: Hash + Eq + Sync + Debug + Clone,
     O: GetAncestorIDs + Sync,
     ID: Clone + Eq + Hash + Sync,
@@ -225,9 +223,10 @@ impl<T: Debug> PairSimilarity<u32> for ClosureOverlap<'_, T> {
                 Ordering::Greater => j += 1,
                 Ordering::Equal => {
                     let term = a[i] as usize;
-                    sum += self.ic[term].ok_or_else(|| {
-                        SemperError::MissingInformationContent(format!("{:?}", self.terms[term]))
-                    })?;
+
+                    sum += self.ic[term].unwrap_or_else(|| 0.0);
+
+                    // sum += self.ic[term].or(Some(0.0)).unwrap();
                     i += 1;
                     j += 1;
                 }
@@ -251,7 +250,7 @@ mod tests {
         ic.set("B", 0.5);
         ic.set("C", 0.5);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank
             .pair_similarity(
@@ -272,7 +271,7 @@ mod tests {
         ic.set("C", 0.5);
         ic.set("D", 0.5);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank
             .pair_similarity(
@@ -290,7 +289,7 @@ mod tests {
         let mut ic = InformationContent::new(HashMap::<String, f64>::new());
         ic.set("A", 0.0);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank.pair_similarity(
             vec!["B".to_string(), "B".to_string()].as_slice(),
@@ -309,7 +308,7 @@ mod tests {
         let ontology = MockOntology::default();
         let ic = InformationContent::new(HashMap::<String, f64>::new());
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
         assert_eq!(
@@ -332,7 +331,7 @@ mod tests {
         let ontology = MockOntology::default();
         let ic = InformationContent::new(HashMap::<String, f64>::new());
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
         assert_eq!(closure, FoldHashSet::from_iter(vec![&"A".to_string()]));
