@@ -7,3 +7,11 @@ pub trait GetAncestorIDs {
         id: &Self::TermID,
     ) -> Result<impl Iterator<Item = &Self::TermID>, OntologyError>;
 }
+
+pub trait GetDirectAncestorIDs {
+    type TermID;
+    fn get_direct_ancestor_ids(
+        &self,
+        id: &Self::TermID,
+    ) -> Result<impl Iterator<Item = &Self::TermID>, OntologyError>;
+}

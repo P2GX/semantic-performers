@@ -1,5 +1,6 @@
 use crate::traits::{GetFeatures, GetTermID, IdentifyEntity};
 
+#[derive(Debug, Default, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Entity<ID, F> {
     id: ID,
     features: Vec<F>,
@@ -27,7 +28,7 @@ impl<ID, F> GetFeatures for Entity<ID, F> {
         self.features.as_slice()
     }
 }
-
+#[derive(Debug, Default, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Feature<TID> {
     term_id: TID,
 }
