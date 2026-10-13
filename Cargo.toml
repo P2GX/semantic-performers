@@ -11,7 +11,10 @@ version = "0.1.0"
 rayon = "1.12.0"
 thiserror = "2.0.21"
 ontolius = "0.8.1"
+foldhash = "0.2.0"
+
 phenopackets = { version = "0.2.2-post2", optional = true }
+
 
 [features]
 phenopackets = ["dep:phenopackets"]
