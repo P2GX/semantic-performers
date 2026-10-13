@@ -150,3 +150,95 @@ where
         Ok(InformationContent::new(ic))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::Entity;
+    use crate::test_utils::MockOntology;
+
+    fn entity(id: &str, features: &[&str]) -> Entity<String, String> {
+        let features: Vec<String> = features.iter().map(|s| s.to_string()).collect();
+        Entity::new(id, features)
+    }
+
+    fn entities() -> Vec<Entity<String, String>> {
+        vec![
+            entity("e1", &["H"]),
+            entity("e2", &["I"]),
+            entity("e3", &["L"]),
+            entity("e4", &["D", "E"]),
+        ]
+    }
+
+    fn assert_ic<K>(ic: &InformationContent<String, K>, term: &str, expected: f64) {
+        let actual = ic
+            .get(&term.to_string())
+            .unwrap_or_else(|| panic!("no IC for {term}"));
+        assert!(
+            (actual - expected).abs() < 1e-12,
+            "IC({term}) = {actual}, expected {expected}"
+        );
+    }
+
+    fn marginal() -> InformationContent<String, MarginalIC> {
+        InformationContent::<String, MarginalIC>::marginal_ic::<String, _, _, _>(
+            &entities(),
+            &MockOntology::default(),
+        )
+        .unwrap()
+    }
+
+    fn conditional() -> InformationContent<String, ConditionalIC> {
+        InformationContent::<String, ConditionalIC>::conditional_ic::<String, _, _, _>(
+            &entities(),
+            &MockOntology::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn marginal_ic_counts_each_entity_once_per_term() {
+        let ic = marginal();
+        // A, B: e1, e2, e4 -> 3/4 (would be 4/4 = 0 if e4 were double-counted)
+        assert_ic(&ic, "A", (4.0f64 / 3.0).log2());
+        assert_ic(&ic, "B", (4.0f64 / 3.0).log2());
+        assert_ic(&ic, "D", 1.0); // e1, e4 -> 2/4
+        assert_ic(&ic, "H", 2.0); // e1 -> 1/4
+        assert_ic(&ic, "K", 2.0); // second component, e3 -> 1/4
+        assert_ic(&ic, "L", 2.0);
+    }
+
+    #[test]
+    fn marginal_ic_skips_unannotated_terms() {
+        let ic = marginal();
+        assert!(ic.get(&"J".to_string()).is_none()); // descendant of H only
+        assert!(ic.get(&"M".to_string()).is_none()); // isolated
+    }
+
+    #[test]
+    fn conditional_ic_roots_use_corpus_size() {
+        let ic = conditional();
+        assert_ic(&ic, "A", (4.0f64 / 3.0).log2()); // 3/4
+        assert_ic(&ic, "K", 2.0); // 1/4
+    }
+
+    #[test]
+    fn conditional_ic_single_parent() {
+        let ic = conditional();
+        assert_ic(&ic, "B", 0.0); // 3 / |A| = 3/3
+        assert_ic(&ic, "C", 3.0f64.log2()); // 1 / |A| = 1/3
+        assert_ic(&ic, "D", (3.0f64 / 2.0).log2()); // 2 / |B| = 2/3
+        assert_ic(&ic, "L", 0.0); // 1 / |K| = 1/1
+    }
+
+    #[test]
+    fn conditional_ic_multiple_parents_use_intersection() {
+        let ic = conditional();
+        // H: D={e1,e4} ∩ E={e1,e2,e4} = {e1,e4}; H={e1} -> 1/2
+        // (union would give 1/3)
+        assert_ic(&ic, "H", 1.0);
+        // I: E ∩ F={e2} ∩ G={e2} = {e2}; I={e2} -> 1/1
+        assert_ic(&ic, "I", 0.0);
+    }
+}
