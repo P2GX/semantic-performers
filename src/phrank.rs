@@ -21,11 +21,8 @@ pub struct Phrank<O: GetAncestorIDs> {
 }
 
 impl<O: GetAncestorIDs> Phrank<O> {
-    pub fn new(
-        ontology: O,
-        ic: InformationContent<O::TermID, ConditionalIC>,
-    ) -> Result<Self, SemperError> {
-        Ok(Phrank { ontology, ic })
+    pub fn new(ontology: O, ic: InformationContent<O::TermID, ConditionalIC>) -> Self {
+        Phrank { ontology, ic }
     }
 
     fn single_closure<'a>(
@@ -251,7 +248,7 @@ mod tests {
         ic.set("B", 0.5);
         ic.set("C", 0.5);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank
             .pair_similarity(
@@ -272,7 +269,7 @@ mod tests {
         ic.set("C", 0.5);
         ic.set("D", 0.5);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank
             .pair_similarity(
@@ -290,7 +287,7 @@ mod tests {
         let mut ic = InformationContent::new(HashMap::<String, f64>::new());
         ic.set("A", 0.0);
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
 
         let similarity = phrank.pair_similarity(
             vec!["B".to_string(), "B".to_string()].as_slice(),
@@ -309,7 +306,7 @@ mod tests {
         let ontology = MockOntology::default();
         let ic = InformationContent::new(HashMap::<String, f64>::new());
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
         assert_eq!(
@@ -332,7 +329,7 @@ mod tests {
         let ontology = MockOntology::default();
         let ic = InformationContent::new(HashMap::<String, f64>::new());
 
-        let phrank = Phrank::new(ontology, ic).unwrap();
+        let phrank = Phrank::new(ontology, ic);
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
         assert_eq!(closure, FoldHashSet::from_iter(vec![&"A".to_string()]));
