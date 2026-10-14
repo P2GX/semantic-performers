@@ -156,10 +156,8 @@ where
     ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
 
-        let mut closure_cache: ClosureCache<'_, O::TermID, _> = ClosureCache::new(
-            [diseases.len(), cohort.len()].iter().max().unwrap().clone(),
-            &self.ontology,
-        );
+        let mut closure_cache: ClosureCache<'_, O::TermID, _> =
+            ClosureCache::new(diseases.len().max(cohort.len()), &self.ontology);
         let closed_diseases: Vec<ClosedEntity<ID>> = diseases
             .iter()
             .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
