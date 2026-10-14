@@ -11,9 +11,11 @@ use std::cmp::Ordering;
 
 use foldhash::{HashMap as FoldHashMap, HashSetExt};
 
+use crate::utils::closure_cache::ClosureCache;
 use foldhash::HashSet as FoldHashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
+use std::iter::once;
 
 pub struct Phrank<O: GetAncestorIDs> {
     ontology: O,
@@ -49,19 +51,29 @@ impl<O: GetAncestorIDs> Phrank<O> {
         &'a self,
         entity: &'a E,
         numbers: &mut TermNumbers<'a, O::TermID>,
+        closure_cache: &mut ClosureCache<'a, <O as GetAncestorIDs>::TermID, O>,
     ) -> Result<ClosedEntity<'a, ID>, SemperError>
     where
         E: IdentifyEntity<ID> + GetFeatures,
         E::Feature: GetTermID<O::TermID>,
         <O as GetAncestorIDs>::TermID: Eq + Hash + Clone,
     {
-        let term_ids: Vec<&O::TermID> = entity.features().iter().map(|f| f.term_id()).collect();
-        let mut closure: Vec<u32> = self
-            .single_closure(&term_ids)?
-            .into_iter()
-            .map(|term| numbers.number(term))
-            .collect();
+        let features = entity.features();
+        let mut closure: Vec<u32> = Vec::with_capacity(features.len() * 8);
+
+        for f in features.iter() {
+            let t_id = f.term_id();
+            let ancestors = closure_cache.get_or_add_ancestors(t_id)?;
+            closure.extend(
+                ancestors
+                    .iter()
+                    .chain(once(&t_id))
+                    .map(|tc| numbers.number(tc)),
+            );
+        }
+
         closure.sort_unstable();
+        closure.dedup();
 
         Ok(ClosedEntity {
             id: entity.entity_id(),
@@ -108,9 +120,10 @@ where
 {
     fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
+        let mut closure_cache = ClosureCache::new(cohort.len(), &self.ontology);
         let closed_cohort: Vec<ClosedEntity<ID>> = cohort
             .iter()
-            .map(|disease| self.close(disease, &mut numbers))
+            .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
         let overlap = ClosureOverlap {
@@ -142,13 +155,17 @@ where
         cohort: &[E],
     ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
+
+        let mut closure_cache: ClosureCache<'_, O::TermID, _> =
+            ClosureCache::new(diseases.len().max(cohort.len()), &self.ontology);
         let closed_diseases: Vec<ClosedEntity<ID>> = diseases
             .iter()
-            .map(|disease| self.close(disease, &mut numbers))
+            .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
+
         let closed_cohort: Vec<ClosedEntity<ID>> = cohort
             .iter()
-            .map(|e| self.close(e, &mut numbers))
+            .map(|e| self.close(e, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
         let overlap = ClosureOverlap {
