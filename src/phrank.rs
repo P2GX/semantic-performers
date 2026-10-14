@@ -56,11 +56,14 @@ impl<O: GetAncestorIDs> Phrank<O> {
         <O as GetAncestorIDs>::TermID: Eq + Hash + Clone,
     {
         let term_ids: Vec<&O::TermID> = entity.features().iter().map(|f| f.term_id()).collect();
+
+        // TODO: Add closure Cache here
         let mut closure: Vec<u32> = self
             .single_closure(&term_ids)?
             .into_iter()
             .map(|term| numbers.number(term))
             .collect();
+
         closure.sort_unstable();
 
         Ok(ClosedEntity {
@@ -143,10 +146,12 @@ where
         cohort: &[E],
     ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
+
         let closed_diseases: Vec<ClosedEntity<ID>> = diseases
             .iter()
-            .map(|disease| self.close(disease, &mut numbers))
+            .map(|d| self.close(d, &mut numbers))
             .collect::<Result<_, _>>()?;
+
         let closed_cohort: Vec<ClosedEntity<ID>> = cohort
             .iter()
             .map(|e| self.close(e, &mut numbers))
@@ -224,9 +229,10 @@ impl<T: Debug> PairSimilarity<u32> for ClosureOverlap<'_, T> {
                 Ordering::Equal => {
                     let term = a[i] as usize;
 
-                    sum += self.ic[term].unwrap_or_else(|| 0.0);
+                    sum += self.ic[term].ok_or_else(|| {
+                        SemperError::MissingInformationContent(format!("{:?}", self.terms[term]))
+                    })?;
 
-                    // sum += self.ic[term].or(Some(0.0)).unwrap();
                     i += 1;
                     j += 1;
                 }

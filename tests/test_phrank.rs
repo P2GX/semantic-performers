@@ -9,11 +9,13 @@ use crate::store_loader::load_store;
 use ontolius::TermId;
 use semper::entity::{Entity, Feature};
 use semper::ic::{ConditionalIC, InformationContent};
+use semper::ontology::traits::GetAncestorIDs;
 use semper::phrank::Phrank;
 use semper::sim_matrix::SimilarityMatrix;
 use semper::traits::{CrossSimilarity, GetFeatures, GetTermID, IdentifyEntity};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::str::FromStr;
 use std::time::Instant;
 
 #[derive(Debug, Clone)]
@@ -141,7 +143,7 @@ fn test_phrank() {
 
     let diseases = load_diseases("/Users/rouvenreuter/Downloads/phenotype (1).hpoa").unwrap();
     let start = Instant::now();
-    let ic =
+    let mut ic =
         InformationContent::<TermId, ConditionalIC>::conditional_ic(&diseases, &ontology).unwrap();
     println!("IC calculation took {:?}", start.elapsed());
 
@@ -153,26 +155,37 @@ fn test_phrank() {
         for f in e.features() {
             match ic.get(f.term_id()) {
                 None => {
+                    println!("Adding Missing term {}", f.term_id());
+                    ic.set(f.term_id().clone(), 0.0);
+
+                    let a = ontology.get_ancestor_ids(f.term_id()).unwrap();
+                    for an in a {
+                        if ic.get(an).is_none() {
+                            ic.set(an.clone(), 0.0);
+                        }
+                    }
                     missing_terms.insert(f.term_id().clone());
                 }
                 _ => {}
             }
         }
     }
+
+    println!("Missing terms: {}", missing_terms.len());
     let phrank = Phrank::new(ontology, ic);
 
     let start = Instant::now();
-
     let matrix = phrank
         .cross_similarity(diseases.as_slice(), pps.as_slice())
         .unwrap();
     println!("Similarity took {:?}", start.elapsed());
 
+    println!("Matrix Shape {:?}", matrix.shape());
     let disease_ids: Vec<String> = diseases.iter().map(|d| d.entity_id().to_string()).collect();
     let patient_ids: Vec<String> = pps.iter().map(|p| p.entity_id().to_string()).collect();
     let diagnoses = load_diagnoses(Path::new("/Users/rouvenreuter/Downloads/0.1.27"));
 
-    let (report, ranks) = evaluate_ranking(&disease_ids, &patient_ids, &diagnoses, |p| {
+    let (report, _) = evaluate_ranking(&disease_ids, &patient_ids, &diagnoses, |p| {
         let pid = pps[p].entity_id();
         diseases
             .iter()

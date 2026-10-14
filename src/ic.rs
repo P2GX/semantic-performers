@@ -36,12 +36,14 @@
 //! Terms that no entity is annotated with (directly or via a descendant) have no
 //! entry, and [`InformationContent::get`] returns `None` for them. This avoids the
 //! `-log2(0) = ∞` case; callers decide how to treat such terms.
+
 use crate::error::SemperError;
 use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use crate::traits::{GetFeatures, GetTermID, IdentifyEntity};
 use crate::utils::closure_cache::ClosureCache;
 use foldhash::HashMap as FoldHashMap;
 use foldhash::HashSet as FoldHashSet;
+use std::borrow::Borrow;
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::iter::once;
@@ -86,11 +88,18 @@ where
         }
     }
 
-    pub fn get(&self, term_id: &TID) -> Option<f64> {
+    pub fn get<Q>(&self, term_id: &Q) -> Option<f64>
+    where
+        TID: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
         self.inner.get(term_id).copied()
     }
 
-    pub fn set(&mut self, key: impl Into<TID>, value: f64) {
+    pub fn set(&mut self, key: impl Into<TID>, value: f64)
+    where
+        TID: Clone,
+    {
         self.inner.insert(key.into(), value);
     }
 
