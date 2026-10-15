@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 pub(crate) struct CohortSimilarityComputer<'a, SimFn, E, F> {
     sim_fn: &'a SimFn,
     feature: PhantomData<F>,
-    indiv: PhantomData<E>,
+    entity: PhantomData<E>,
 }
 
 impl<'a, SimFn, E, F> CohortSimilarityComputer<'a, SimFn, E, F> {
@@ -17,7 +17,7 @@ impl<'a, SimFn, E, F> CohortSimilarityComputer<'a, SimFn, E, F> {
         Self {
             sim_fn,
             feature: Default::default(),
-            indiv: Default::default(),
+            entity: Default::default(),
         }
     }
 }
