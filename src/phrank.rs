@@ -1,5 +1,3 @@
-use crate::cohort_similarity_computer::CohortSimilarityComputer;
-use crate::cross_similarity_computer::CrossSimilarityComputer;
 use crate::error::SemperError;
 use crate::ic::{ConditionalIC, InformationContent};
 use crate::ontology::traits::GetAncestorIDs;
@@ -9,9 +7,13 @@ use crate::traits::{
 };
 use std::cmp::Ordering;
 
-use foldhash::{HashMap as FoldHashMap, HashSetExt};
+use foldhash::HashSetExt;
 
+use crate::utils::closed_entity::ClosedEntity;
 use crate::utils::closure_cache::ClosureCache;
+use crate::utils::cohort_similarity_computer::CohortSimilarityComputer;
+use crate::utils::cross_similarity_computer::CrossSimilarityComputer;
+use crate::utils::term_numbers::TermNumbers;
 use foldhash::HashSet as FoldHashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -76,10 +78,7 @@ impl<O: GetAncestorIDs> Phrank<O> {
         closure.sort_unstable();
         closure.dedup();
 
-        Ok(ClosedEntity {
-            id: entity.entity_id(),
-            closure,
-        })
+        Ok(ClosedEntity::new(entity.entity_id(), closure))
     }
 }
 
@@ -122,18 +121,17 @@ where
     fn cohort_similarity(&self, cohort: &[E]) -> Result<SimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
         let mut closure_cache = ClosureCache::new(cohort.len(), &self.ontology);
+
         let closed_cohort: Vec<ClosedEntity<ID>> = cohort
             .iter()
             .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
+        let (term_ids, numbers) = numbers.keys_and_values();
+
         let overlap = ClosureOverlap {
-            ic: numbers
-                .term_to_id
-                .keys()
-                .map(|term| self.ic.get(term))
-                .collect(),
-            terms: numbers.term_to_id.values().collect(),
+            ic: term_ids.into_iter().map(|term| self.ic.get(term)).collect(),
+            terms: numbers,
         };
 
         let csm = CohortSimilarityComputer::new(&overlap);
@@ -158,10 +156,8 @@ where
     ) -> Result<RectSimMatrix<ID>, SemperError> {
         let mut numbers = TermNumbers::default();
 
-        let mut closure_cache: ClosureCache<'_, O::TermID, _> = ClosureCache::new(
-            [diseases.len(), cohort.len()].iter().max().unwrap().clone(),
-            &self.ontology,
-        );
+        let mut closure_cache: ClosureCache<'_, O::TermID, _> =
+            ClosureCache::new(diseases.len().max(cohort.len()), &self.ontology);
         let closed_diseases: Vec<ClosedEntity<ID>> = diseases
             .iter()
             .map(|d| self.close(d, &mut numbers, &mut closure_cache))
@@ -172,13 +168,10 @@ where
             .map(|e| self.close(e, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
+        let (term_ids, numbers) = numbers.keys_and_values();
         let overlap = ClosureOverlap {
-            ic: numbers
-                .term_to_id
-                .keys()
-                .map(|term| self.ic.get(term))
-                .collect(),
-            terms: numbers.term_to_id.values().collect(),
+            ic: term_ids.into_iter().map(|term| self.ic.get(term)).collect(),
+            terms: numbers,
         };
 
         let csc = CrossSimilarityComputer::new(&overlap);
@@ -186,57 +179,16 @@ where
     }
 }
 
-struct TermNumbers<'t, T> {
-    term_to_id: FoldHashMap<&'t T, u32>,
-    term_count: u32,
-}
-
-impl<T> Default for TermNumbers<'_, T> {
-    fn default() -> Self {
-        Self {
-            term_to_id: FoldHashMap::default(),
-            term_count: 0,
-        }
-    }
-}
-
-impl<'a, T: Eq + Hash> TermNumbers<'a, T> {
-    fn number(&mut self, term: &'a T) -> u32 {
-        *self.term_to_id.entry(term).or_insert_with(|| {
-            self.term_count += 1;
-            self.term_count - 1
-        })
-    }
-}
-
-struct ClosedEntity<'a, ID> {
-    id: &'a ID,
-    closure: Vec<u32>,
-}
-
-impl<ID> IdentifyEntity<ID> for ClosedEntity<'_, ID> {
-    fn entity_id(&self) -> &ID {
-        self.id
-    }
-}
-
-impl<ID> GetFeatures for ClosedEntity<'_, ID> {
-    type Feature = u32;
-
-    fn features(&self) -> &[u32] {
-        &self.closure
-    }
-}
-
-struct ClosureOverlap<'a, T> {
+struct ClosureOverlap<'a, TID> {
     ic: Vec<Option<f64>>,
-    terms: Vec<&'a T>,
+    terms: Vec<&'a TID>,
 }
 
 impl<T: Debug> PairSimilarity<u32> for ClosureOverlap<'_, T> {
     fn pair_similarity(&self, a: &[u32], b: &[u32]) -> Result<f64, SemperError> {
         let (mut i, mut j) = (0, 0);
         let mut sum = 0.0;
+
         while i < a.len() && j < b.len() {
             match a[i].cmp(&b[j]) {
                 Ordering::Less => i += 1,
@@ -253,6 +205,7 @@ impl<T: Debug> PairSimilarity<u32> for ClosureOverlap<'_, T> {
                 }
             }
         }
+
         Ok(sum)
     }
 }
