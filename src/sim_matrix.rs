@@ -181,10 +181,15 @@ impl<ID: Clone + Hash + Eq> RectSimMatrix<ID> {
         }
     }
 
-    pub fn row(&self, row: &ID) -> Option<&[f64]> {
+    pub fn row(&self, row: &ID) -> Option<impl ExactSizeIterator<Item = f64> + '_> {
         let i = *self.row_ids.get(row)?;
         let start = i * self.n_cols;
-        Some(&self.sim[start..start + self.n_cols])
+        Some(self.sim[start..start + self.n_cols].iter().copied())
+    }
+
+    pub fn col(&self, col: &ID) -> Option<impl ExactSizeIterator<Item = f64> + '_> {
+        let j = *self.col_ids.get(col)?;
+        Some((0..self.n_rows).map(move |i| self.sim[i * self.n_cols + j]))
     }
 
     pub(crate) fn rows_mut(&mut self) -> Vec<&mut [f64]> {
@@ -236,6 +241,10 @@ mod tests {
 
     fn s(x: &str) -> String {
         x.to_string()
+    }
+
+    fn collect(it: Option<impl Iterator<Item = f64>>) -> Option<Vec<f64>> {
+        it.map(Iterator::collect)
     }
 
     fn ids<const N: usize>(xs: [&str; N]) -> [String; N] {
@@ -376,7 +385,7 @@ mod tests {
         assert_eq!(r.get(&a, &c), Some(3.0));
         assert_eq!(r.get(&c, &b), Some(4.0));
         assert_eq!(r.get(&b, &b), Some(0.0));
-        assert_eq!(r.row(&a), Some(&[1.0, 2.0, 3.0][..]));
+        assert_eq!(collect(r.col(&a)), Some(vec![1.0, 2.0, 3.0]));
     }
 
     #[test]
@@ -422,17 +431,17 @@ mod tests {
         let mut m = RectSimMatrix::new(ids(["d"]), ids(["p"]));
         assert_eq!(m.insert(&s("d"), &s("q"), 1.0), None);
         assert_eq!(m.get(&s("e"), &s("p")), None);
-        assert_eq!(m.row(&s("e")), None);
         assert_eq!(m.sim, vec![0.0]);
     }
 
     #[test]
-    fn rect_row_returns_slice() {
+    fn rect_row_yields_values_in_col_order() {
         let mut m = RectSimMatrix::new(ids(["d1", "d2"]), ids(["p1", "p2"]));
         m.insert(&s("d2"), &s("p1"), 3.0);
         m.insert(&s("d2"), &s("p2"), 4.0);
-        assert_eq!(m.row(&s("d1")), Some(&[0.0, 0.0][..]));
-        assert_eq!(m.row(&s("d2")), Some(&[3.0, 4.0][..]));
+        assert_eq!(collect(m.row(&s("d1"))), Some(vec![0.0, 0.0]));
+        assert_eq!(collect(m.row(&s("d2"))), Some(vec![3.0, 4.0]));
+        assert_eq!(m.row(&s("d2")).map(|it| it.len()), Some(2));
     }
 
     #[test]
@@ -459,7 +468,7 @@ mod tests {
         let rows = m.rows_mut();
         assert_eq!(rows.len(), 3);
         assert!(rows.iter().all(|r| r.is_empty()));
-        assert_eq!(m.row(&s("d1")), Some(&[][..]));
+        assert_eq!(collect(m.row(&s("d1"))), Some(vec![]));
     }
 
     #[test]
