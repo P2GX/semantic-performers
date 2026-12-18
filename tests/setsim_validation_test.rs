@@ -8,14 +8,14 @@
 
 use semper::entity::{Entity, Feature};
 use semper::ic::{DeltaIC, InformationContent, MarginalIC, ParentAggregate};
-use semper::ontology::error::OntologyError;
 use semper::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use semper::setsim::{SetSim, SetSimNormalization};
 use semper::sim_matrix::{SimMatrix, SimilarityMatrix};
+use semper::test_utils::MockOntology;
 use semper::traits::{
     CohortSimilarity, CrossSimilarity, GetFeatures, GetTermID, IdentifyEntity, PairSimilarity,
 };
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap};
 
 type F = Feature<String>;
 type Ent = Entity<String, F>;
@@ -31,68 +31,18 @@ fn names(f: &[F]) -> Vec<String> {
     f.iter().map(|x| x.term_id().clone()).collect()
 }
 
-#[derive(Clone, Default)]
-struct Onto {
-    parents: HashMap<String, Vec<String>>,
-}
-
-impl Onto {
-    fn add_term(&mut self, t: &str) {
-        self.parents.entry(t.to_string()).or_default();
-    }
-    fn add_relation(&mut self, parent: &str, child: &str) {
-        self.add_term(parent);
-        let ps = self.parents.entry(child.to_string()).or_default();
-        if !ps.iter().any(|p| p == parent) {
-            ps.push(parent.to_string());
-        }
-    }
-    fn ancestors<'a>(&'a self, t: &String) -> Vec<&'a String> {
-        let mut seen: HashSet<&String> = HashSet::new();
-        let mut q: VecDeque<&String> = self.parents.get(t).into_iter().flatten().collect();
-        let mut out = Vec::new();
-        while let Some(x) = q.pop_front() {
-            if seen.insert(x) {
-                out.push(x);
-                q.extend(self.parents.get(x).into_iter().flatten());
-            }
-        }
-        out
-    }
-}
-
-impl GetAncestorIDs for Onto {
-    type TermID = String;
-    fn get_ancestor_ids(
-        &self,
-        id: &String,
-    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
-        Ok(self.ancestors(id).into_iter())
-    }
-}
-
-impl GetDirectAncestorIDs for Onto {
-    type TermID = String;
-    fn get_direct_ancestor_ids(
-        &self,
-        id: &String,
-    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
-        Ok(self.parents.get(id).into_iter().flatten())
-    }
-}
-
-fn closure(o: &Onto, terms: &[F]) -> BTreeSet<String> {
+fn closure(o: &MockOntology, terms: &[F]) -> BTreeSet<String> {
     names(terms)
         .into_iter()
         .flat_map(|t| {
-            let mut s: BTreeSet<String> = o.ancestors(&t).into_iter().cloned().collect();
+            let mut s: BTreeSet<String> = o.get_ancestor_ids(&t).unwrap().cloned().collect();
             s.insert(t);
             s
         })
         .collect()
 }
 
-fn ref_marginal_ic(o: &Onto, corpus: &[Ent]) -> HashMap<String, f64> {
+fn ref_marginal_ic(o: &MockOntology, corpus: &[Ent]) -> HashMap<String, f64> {
     let n = corpus.len() as f64;
     let mut c: HashMap<String, usize> = HashMap::new();
     for e in corpus {
@@ -106,10 +56,18 @@ fn ref_marginal_ic(o: &Onto, corpus: &[Ent]) -> HashMap<String, f64> {
 }
 
 /// Eq. 16 (mean) and the SORA approximation (max).
-fn ref_delta(o: &Onto, ic: &HashMap<String, f64>, agg: ParentAggregate) -> HashMap<String, f64> {
+fn ref_delta(
+    o: &MockOntology,
+    ic: &HashMap<String, f64>,
+    agg: ParentAggregate,
+) -> HashMap<String, f64> {
     ic.iter()
         .map(|(t, v)| {
-            let ps: Vec<f64> = o.parents[t].iter().map(|p| ic[p]).collect();
+            let ps: Vec<f64> = o
+                .get_direct_ancestor_ids(t)
+                .unwrap()
+                .map(|p| ic[p])
+                .collect();
             let sub = if ps.is_empty() {
                 0.0
             } else {
@@ -128,7 +86,7 @@ fn info(d: &HashMap<String, f64>, s: &BTreeSet<String>) -> f64 {
 }
 
 fn ref_score(
-    o: &Onto,
+    o: &MockOntology,
     d: &HashMap<String, f64>,
     norm: SetSimNormalization,
     a: &[F],
@@ -174,8 +132,8 @@ impl Rng {
 fn name(i: usize) -> String {
     format!("T{i}")
 }
-fn random_dag(rng: &mut Rng, n: usize, n_roots: usize, max_parents: usize) -> Onto {
-    let mut o = Onto::default();
+fn random_dag(rng: &mut Rng, n: usize, n_roots: usize, max_parents: usize) -> MockOntology {
+    let mut o = MockOntology::empty();
     for i in 0..n_roots {
         o.add_term(&name(i));
     }
@@ -208,7 +166,7 @@ const NORMS: [SetSimNormalization; 3] = [
 
 fn crate_delta(
     corpus: &[Ent],
-    o: &Onto,
+    o: &MockOntology,
     agg: ParentAggregate,
 ) -> InformationContent<String, DeltaIC> {
     InformationContent::<String, MarginalIC>::marginal_ic::<String, _, _, _>(corpus, o)
@@ -224,10 +182,7 @@ fn hand_computed_diamond() {
     //    A   B        ΔIC_mean(X) = 2 - log2(4/3),  ΔIC(A) = ΔIC(B) = log2(4/3)
     //     \ /
     //      X
-    let mut o = Onto::default();
-    for (p, c) in [("R", "A"), ("R", "B"), ("A", "X"), ("B", "X")] {
-        o.add_relation(p, c);
-    }
+    let o = MockOntology::from_edges(&[("R", "A"), ("R", "B"), ("A", "X"), ("B", "X")]);
     let corpus = vec![
         Entity::new("E1", fs(&["X"])),
         Entity::new("E2", fs(&["A"])),
