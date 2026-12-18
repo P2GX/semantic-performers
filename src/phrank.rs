@@ -1,3 +1,18 @@
+//! Phrank: phenotype set similarity after Jagadeesh et al. (2019), *Phrank
+//! measures phenotype sets similarity to greatly improve Mendelian diagnostic
+//! disease prioritization*, Genet. Med. 21:464–470.
+//!
+//! ```text
+//! Phrank(A, B) = Σ_{φ ∈ anc*(A) ∩ anc*(B)} -log2(|G_φ| / |G_pa(φ)|)
+//! ```
+//!
+//! The conditional IC table comes from
+//! [`InformationContent::conditional_ic`](crate::ic::InformationContent::conditional_ic),
+//! whose default [`ParentRule::AnyParent`](crate::ic::ParentRule::AnyParent)
+//! matches the paper. The paper counts genes: to reproduce its scores, build the
+//! IC table from one entity per gene (the union of its diseases' phenotypes) and
+//! score a gene as its best-scoring disease.
+
 use crate::error::SemperError;
 use crate::ic::{ConditionalIC, InformationContent};
 use crate::ontology::traits::GetAncestorIDs;

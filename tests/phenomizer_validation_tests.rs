@@ -24,10 +24,6 @@ fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < EPS
 }
 
-// ---------------------------------------------------------------------------
-// Reference implementation (literal definitions)
-// ---------------------------------------------------------------------------
-
 /// anc*(t): t and all its ancestors.
 fn anc_star(o: &MockOntology, t: &str) -> BTreeSet<String> {
     let t = t.to_string();
@@ -80,10 +76,6 @@ fn ref_one_sided(o: &MockOntology, ic: &HashMap<String, f64>, q: &[String], d: &
 fn ref_sym(o: &MockOntology, ic: &HashMap<String, f64>, q: &[String], d: &[String]) -> f64 {
     0.5 * ref_one_sided(o, ic, q, d) + 0.5 * ref_one_sided(o, ic, d, q)
 }
-
-// ---------------------------------------------------------------------------
-// 1. Hand-computed toy example (Root -> A -> B, Root -> C)
-// ---------------------------------------------------------------------------
 
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
