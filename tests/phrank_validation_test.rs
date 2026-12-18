@@ -140,7 +140,6 @@ fn crate_cic_with(
 // G_A ∪ G_B = 4,  G_A ∩ G_B = {E1,E4} = 2
 // IC(R) = 0, IC(A) = IC(B) = log2(4/3)
 // IC(X) = log2(4/1) = 2 (any parent, default)  |  log2(2/1) = 1 (all parents)
-
 fn diamond() -> (MockOntology, Vec<Ent>) {
     let o = MockOntology::from_edges(&[("R", "A"), ("R", "B"), ("A", "X"), ("B", "X")]);
     let corpus = vec![
