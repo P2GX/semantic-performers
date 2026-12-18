@@ -61,6 +61,9 @@ impl<O: GetAncestorIDs> Phrank<O> {
         <O as GetAncestorIDs>::TermID: Eq + Hash + Clone,
     {
         let features = entity.features();
+
+        // TODO: Add closure Cache here
+
         let mut closure: Vec<u32> = Vec::with_capacity(features.len() * 8);
 
         for f in features.iter() {
@@ -138,11 +141,12 @@ where
     }
 }
 
-impl<ID, E, O, E2, F> CrossSimilarity<ID, E2, E> for Phrank<O>
+impl<ID, E, O, E2, F1, F2> CrossSimilarity<ID, E2, E> for Phrank<O>
 where
-    E: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
-    E2: IdentifyEntity<ID> + GetFeatures<Feature = F> + Sync,
-    F: GetTermID<O::TermID> + Sync,
+    E: IdentifyEntity<ID> + GetFeatures<Feature = F1> + Sync,
+    E2: IdentifyEntity<ID> + GetFeatures<Feature = F2> + Sync,
+    F1: GetTermID<O::TermID> + Sync,
+    F2: GetTermID<O::TermID> + Sync,
     O::TermID: Hash + Eq + Sync + Debug + Clone,
     O: GetAncestorIDs + Sync,
     ID: Clone + Eq + Hash + Sync,
@@ -158,7 +162,7 @@ where
             ClosureCache::new(diseases.len().max(cohort.len()), &self.ontology);
         let closed_diseases: Vec<ClosedEntity<ID>> = diseases
             .iter()
-            .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
+            .map(|d| self.close(d, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
         let closed_cohort: Vec<ClosedEntity<ID>> = cohort
