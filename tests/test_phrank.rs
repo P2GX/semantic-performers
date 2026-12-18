@@ -7,15 +7,14 @@ use std::path::{Path, PathBuf};
 use crate::ranking::{evaluate_ranking, load_diagnoses};
 use crate::store_loader::load_store;
 use ontolius::TermId;
-use semper::entity::{Entity, Feature};
+use ontolius::ontology::TaxonomyWalk;
 use semper::ic::{ConditionalIC, InformationContent};
-use semper::ontology::traits::GetAncestorIDs;
+use semper::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use semper::phrank::Phrank;
 use semper::sim_matrix::SimilarityMatrix;
 use semper::traits::{CrossSimilarity, GetFeatures, GetTermID, IdentifyEntity};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
-use std::str::FromStr;
 use std::time::Instant;
 
 #[derive(Debug, Clone)]
@@ -198,4 +197,6 @@ fn test_phrank() {
     });
     println!("{report}");
     println!("{} patient terms have no IC", missing_terms.len());
+
+    // TODO: Use: https://docs.rs/jev-sdk/latest/jev_sdk/
 }
