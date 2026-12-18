@@ -12,6 +12,7 @@
 //! |-------------------|-----------------------------------------|------------------------------------|
 //! | [`MarginalIC`]    | `IC(φ) = -log2(|G_φ| / |G|)`            | Resnik, Lin, Jiang–Conrath, ...    |
 //! | [`ConditionalIC`] | `IC(φ) = -log2(|G_φ| / |G_pa(φ)|)`      | Phrank                             |
+//! | [`DeltaIC`]       | `IC(φ) - mean_{p ∈ pa(φ)} IC(p)`        | SetSim, NSetSim, RASetSim          |
 //!
 //! where
 //!
@@ -51,8 +52,31 @@ use std::hash::Hash;
 use std::iter::once;
 use std::marker::PhantomData;
 
+#[derive(Clone, Copy, Debug, Default)]
 pub struct MarginalIC;
+#[derive(Clone, Copy, Debug, Default)]
 pub struct ConditionalIC;
+/// Marker for a table of *delta* IC values: the information a term adds beyond
+/// its direct parents, `IC(φ) - agg_{p ∈ pa(φ)} IC(p)`, derived from a
+/// [`MarginalIC`] table by [`InformationContent::delta_ic`]. Used by
+/// [`SetSim`](crate::setsim::SetSim).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DeltaIC;
+
+/// How [`InformationContent::delta_ic_with`] combines the marginal IC of several
+/// direct parents into the IC subtracted from a term (Coleman et al. 2025,
+/// *Performance of Information Theory Derived Semantic Similarity Algorithms for
+/// Differential Diagnosis and Clustering*, bioRxiv 10.1101/2025.11.17.688933,
+/// §2.6). Terms with zero or one parent are not affected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ParentAggregate {
+    /// `IC(φ) - 1/|pa(φ)| · Σ_{p ∈ pa(φ)} IC(p)` (Eq. 16). The SetSim definition. Default.
+    #[default]
+    Mean,
+    /// `IC(φ) - max_{p ∈ pa(φ)} IC(p)`: the paper's approximation of SORA's
+    /// extended IC (§2.6.2). Never higher than [`Mean`](Self::Mean).
+    Max,
+}
 
 /// How [`InformationContent::conditional_ic`] builds the denominator `G_pa(φ)` for
 /// a term with several direct parents. Terms with zero or one parent are not
@@ -371,6 +395,79 @@ where
         }
 
         Ok(InformationContent::new(ic))
+    }
+}
+
+impl<TID> InformationContent<TID, MarginalIC>
+where
+    TID: Eq + Hash,
+{
+    /// Delta IC with [`ParentAggregate::Mean`], the table used by SetSim:
+    ///
+    /// ```text
+    /// ΔIC(φ) = IC(φ) - 1/|pa(φ)| · Σ_{p ∈ pa(φ)} IC(p)       (Coleman et al. 2025, Eq. 16)
+    /// ΔIC(φ) = IC(φ)                                          for roots
+    /// ```
+    ///
+    /// See [`delta_ic_with`](Self::delta_ic_with).
+    pub fn delta_ic<O>(&self, ontology: &O) -> Result<InformationContent<TID, DeltaIC>, SemperError>
+    where
+        TID: Clone + Debug,
+        O: GetDirectAncestorIDs<TermID = TID>,
+    {
+        self.delta_ic_with(ontology, ParentAggregate::default())
+    }
+
+    /// Derives a [`DeltaIC`] table from this marginal table: one value for every
+    /// term in the table, computed from the IC of its direct parents with `agg`.
+    ///
+    /// On a tree (one parent per term) the delta ICs of a term and its ancestors
+    /// telescope, so their sum is the term's marginal IC. For a table built by
+    /// [`marginal_ic`](Self::marginal_ic) every value is `>= 0`, because a term is
+    /// never more frequent than any of its parents.
+    ///
+    /// # Errors
+    ///
+    /// * Propagates any [`SemperError`] raised by the ontology.
+    /// * Returns [`SemperError::MissingInformationContent`] for a direct parent of
+    ///   a tabled term that has no value itself. A table from
+    ///   [`marginal_ic`](Self::marginal_ic) always holds every parent of every term
+    ///   it holds; a hand-made table from [`new`](Self::new) may not. (The Python
+    ///   `setsim` package instead skips such parents.)
+    pub fn delta_ic_with<O>(
+        &self,
+        ontology: &O,
+        agg: ParentAggregate,
+    ) -> Result<InformationContent<TID, DeltaIC>, SemperError>
+    where
+        TID: Clone + Debug,
+        O: GetDirectAncestorIDs<TermID = TID>,
+    {
+        let mut delta = Vec::with_capacity(self.inner.len());
+
+        for (term_id, &term_ic) in &self.inner {
+            let mut n_parents = 0usize;
+            let mut sum = 0.0;
+            let mut max = f64::NEG_INFINITY;
+
+            for parent in ontology.get_direct_ancestor_ids(term_id)? {
+                let parent_ic = self
+                    .get(parent)
+                    .ok_or_else(|| SemperError::MissingInformationContent(format!("{parent:?}")))?;
+                n_parents += 1;
+                sum += parent_ic;
+                max = max.max(parent_ic);
+            }
+
+            let parent_ic = match (n_parents, agg) {
+                (0, _) => 0.0,
+                (_, ParentAggregate::Mean) => sum / n_parents as f64,
+                (_, ParentAggregate::Max) => max,
+            };
+            delta.push((term_id.clone(), term_ic - parent_ic));
+        }
+
+        Ok(InformationContent::new(delta))
     }
 }
 

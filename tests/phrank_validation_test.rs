@@ -13,14 +13,14 @@
 use semper::entity::{Entity, Feature};
 use semper::error::SemperError;
 use semper::ic::{ConditionalIC, InformationContent, MarginalIC, ParentRule};
-use semper::ontology::error::OntologyError;
 use semper::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
 use semper::phrank::Phrank;
 use semper::sim_matrix::{SimMatrix, SimilarityMatrix};
+use semper::test_utils::MockOntology;
 use semper::traits::{
     CohortSimilarity, CrossSimilarity, GetFeatures, IdentifyEntity, PairSimilarity,
 };
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap};
 
 type F = Feature<String>;
 type Ent = Entity<String, F>;
@@ -47,83 +47,18 @@ fn id(e: &Ent) -> String {
     e.entity_id().clone()
 }
 
-// ---------------------------------------------------------------------------
-// Minimal ontology (the crate's MockOntology is crate-private)
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Default)]
-struct Onto {
-    parents: HashMap<String, Vec<String>>,
-}
-
-impl Onto {
-    fn from_edges(edges: &[(&str, &str)]) -> Self {
-        let mut o = Onto::default();
-        for (p, c) in edges {
-            o.add_relation(p, c);
-        }
-        o
-    }
-    fn add_relation(&mut self, parent: &str, child: &str) {
-        self.parents.entry(parent.to_string()).or_default();
-        let ps = self.parents.entry(child.to_string()).or_default();
-        if !ps.iter().any(|p| p == parent) {
-            ps.push(parent.to_string());
-        }
-    }
-    fn add_term(&mut self, t: &str) {
-        self.parents.entry(t.to_string()).or_default();
-    }
-    fn ancestors<'a>(&'a self, t: &String) -> Vec<&'a String> {
-        let mut seen: HashSet<&String> = HashSet::new();
-        let mut q: VecDeque<&String> = self.parents.get(t).into_iter().flatten().collect();
-        let mut out = Vec::new();
-        while let Some(x) = q.pop_front() {
-            if seen.insert(x) {
-                out.push(x);
-                q.extend(self.parents.get(x).into_iter().flatten());
-            }
-        }
-        out
-    }
-}
-
-impl GetAncestorIDs for Onto {
-    type TermID = String;
-    fn get_ancestor_ids(
-        &self,
-        id: &String,
-    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
-        Ok(self.ancestors(id).into_iter())
-    }
-}
-
-impl GetDirectAncestorIDs for Onto {
-    type TermID = String;
-    fn get_direct_ancestor_ids(
-        &self,
-        id: &String,
-    ) -> Result<impl Iterator<Item = &String>, OntologyError> {
-        Ok(self.parents.get(id).into_iter().flatten())
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Reference implementation
-// ---------------------------------------------------------------------------
-
-fn anc_star(o: &Onto, t: &str) -> BTreeSet<String> {
+fn anc_star(o: &MockOntology, t: &str) -> BTreeSet<String> {
     let t = t.to_string();
-    let mut s: BTreeSet<String> = o.ancestors(&t).into_iter().cloned().collect();
+    let mut s: BTreeSet<String> = o.get_ancestor_ids(&t).unwrap().cloned().collect();
     s.insert(t);
     s
 }
 
-fn closure(o: &Onto, terms: &[F]) -> BTreeSet<String> {
+fn closure(o: &MockOntology, terms: &[F]) -> BTreeSet<String> {
     names(terms).iter().flat_map(|t| anc_star(o, t)).collect()
 }
 
-fn ref_conditional_ic(o: &Onto, corpus: &[Ent], rule: ParentRule) -> HashMap<String, f64> {
+fn ref_conditional_ic(o: &MockOntology, corpus: &[Ent], rule: ParentRule) -> HashMap<String, f64> {
     let n = corpus.len();
     let mut g: HashMap<String, BTreeSet<usize>> = HashMap::new();
     for (i, e) in corpus.iter().enumerate() {
@@ -133,11 +68,11 @@ fn ref_conditional_ic(o: &Onto, corpus: &[Ent], rule: ParentRule) -> HashMap<Str
     }
     let mut ic = HashMap::new();
     for (t, members) in &g {
-        let parents = &o.parents[t];
+        let parents: Vec<&String> = o.get_direct_ancestor_ids(t).unwrap().collect();
         let denom = if parents.is_empty() {
             n
         } else {
-            let sets: Vec<&BTreeSet<usize>> = parents.iter().map(|p| &g[p]).collect();
+            let sets: Vec<&BTreeSet<usize>> = parents.iter().map(|p| &g[*p]).collect();
             match rule {
                 ParentRule::AllParents => (0..n)
                     .filter(|i| sets.iter().all(|s| s.contains(i)))
@@ -152,7 +87,7 @@ fn ref_conditional_ic(o: &Onto, corpus: &[Ent], rule: ParentRule) -> HashMap<Str
     ic
 }
 
-fn ref_marginal_ic(o: &Onto, corpus: &[Ent]) -> HashMap<String, f64> {
+fn ref_marginal_ic(o: &MockOntology, corpus: &[Ent]) -> HashMap<String, f64> {
     let n = corpus.len() as f64;
     let mut c: HashMap<String, usize> = HashMap::new();
     for e in corpus {
@@ -166,7 +101,7 @@ fn ref_marginal_ic(o: &Onto, corpus: &[Ent]) -> HashMap<String, f64> {
 }
 
 /// Phrank(A, B) = Σ_{φ ∈ anc*(A) ∩ anc*(B)} IC(φ | pa(φ))
-fn ref_phrank(o: &Onto, ic: &HashMap<String, f64>, a: &[F], b: &[F]) -> f64 {
+fn ref_phrank(o: &MockOntology, ic: &HashMap<String, f64>, a: &[F], b: &[F]) -> f64 {
     closure(o, a)
         .intersection(&closure(o, b))
         .map(|t| ic[t])
@@ -174,14 +109,14 @@ fn ref_phrank(o: &Onto, ic: &HashMap<String, f64>, a: &[F], b: &[F]) -> f64 {
 }
 
 /// The crate's default rule.
-fn crate_cic(corpus: &[Ent], o: &Onto) -> InformationContent<String, ConditionalIC> {
+fn crate_cic(corpus: &[Ent], o: &MockOntology) -> InformationContent<String, ConditionalIC> {
     InformationContent::<String, ConditionalIC>::conditional_ic::<String, _, _, _>(corpus, o)
         .unwrap()
 }
 
 fn crate_cic_with(
     corpus: &[Ent],
-    o: &Onto,
+    o: &MockOntology,
     rule: ParentRule,
 ) -> InformationContent<String, ConditionalIC> {
     InformationContent::<String, ConditionalIC>::conditional_ic_with_rule::<String, _, _, _>(
@@ -205,9 +140,8 @@ fn crate_cic_with(
 // G_A ∪ G_B = 4,  G_A ∩ G_B = {E1,E4} = 2
 // IC(R) = 0, IC(A) = IC(B) = log2(4/3)
 // IC(X) = log2(4/1) = 2 (any parent, default)  |  log2(2/1) = 1 (all parents)
-
-fn diamond() -> (Onto, Vec<Ent>) {
-    let o = Onto::from_edges(&[("R", "A"), ("R", "B"), ("A", "X"), ("B", "X")]);
+fn diamond() -> (MockOntology, Vec<Ent>) {
+    let o = MockOntology::from_edges(&[("R", "A"), ("R", "B"), ("A", "X"), ("B", "X")]);
     let corpus = vec![
         ent("E1", &["X"]),
         ent("E2", &["A"]),
@@ -301,8 +235,8 @@ impl Rng {
 fn name(i: usize) -> String {
     format!("T{i}")
 }
-fn random_dag(rng: &mut Rng, n: usize, n_roots: usize, max_parents: usize) -> Onto {
-    let mut o = Onto::default();
+fn random_dag(rng: &mut Rng, n: usize, n_roots: usize, max_parents: usize) -> MockOntology {
+    let mut o = MockOntology::empty();
     for i in 0..n_roots {
         o.add_term(&name(i));
     }
@@ -445,7 +379,7 @@ fn invariants_hold_on_random_dags() {
                     assert!(p.pair_similarity(&a2, feats(b)).unwrap() + EPS >= ab);
                     // replacing a term by an ancestor never raises the score
                     let t = names(&feats(a)[..1]).remove(0);
-                    for anc in o.ancestors(&t) {
+                    for anc in o.get_ancestor_ids(&t).unwrap() {
                         let a3: Vec<F> = names(feats(a))
                             .into_iter()
                             .map(|x| Feature::new(if x == t { anc.clone() } else { x }))
