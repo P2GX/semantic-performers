@@ -37,7 +37,9 @@
 //! * [`CohortSimilarity`] always uses Eq. 2, because [`SimMatrix`] stores one
 //!   triangle and therefore cannot hold an asymmetric score.
 //!
-//! The Monte Carlo p-values of the paper (OSS-PV) are not implemented here.
+//! The Monte Carlo p-values of the paper (OSS-PV) are in [`p_values`].
+
+pub mod p_values;
 
 use crate::error::SemperError;
 use crate::ic::{InformationContent, MarginalIC};

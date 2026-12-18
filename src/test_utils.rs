@@ -1,6 +1,6 @@
 use crate::error::SemperError;
 use crate::ontology::error::OntologyError;
-use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
+use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs, IterID};
 use crate::traits::{GetTermID, PairSimilarity};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -142,6 +142,14 @@ impl GetDirectAncestorIDs for MockOntology {
         id: &String,
     ) -> Result<impl Iterator<Item = &String>, OntologyError> {
         Ok(self.parents.get(id).into_iter().flatten())
+    }
+}
+
+impl IterID for MockOntology {
+    type TermID = String;
+
+    fn iter_id(&self) -> impl Iterator<Item = &String> {
+        self.terms.iter()
     }
 }
 
