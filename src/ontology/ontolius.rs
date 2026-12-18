@@ -1,7 +1,7 @@
 use crate::ontology::error::OntologyError;
-use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs};
+use crate::ontology::traits::{GetAncestorIDs, GetDirectAncestorIDs, IterID};
 use ontolius::TermId;
-use ontolius::ontology::TaxonomyWalk;
+use ontolius::ontology::{OntologyTerms, TaxonomyWalk};
 
 impl<T: TaxonomyWalk> GetAncestorIDs for T {
     type TermID = TermId;
@@ -21,5 +21,13 @@ impl<T: TaxonomyWalk> GetDirectAncestorIDs for T {
         id: &Self::TermID,
     ) -> Result<impl Iterator<Item = &Self::TermID>, OntologyError> {
         Ok(self.iter_parent_ids(id))
+    }
+}
+
+impl<T: OntologyTerms> IterID for T {
+    type TermID = TermId;
+
+    fn iter_id(&self) -> impl Iterator<Item = &Self::TermID> {
+        self.iter_term_ids()
     }
 }

@@ -19,7 +19,9 @@
 //! * `G_φ` is the set of entities annotated with `φ` **or any of its descendants**
 //!   (the true-path rule: an annotation to a term implies annotation to all of its
 //!   ancestors), and
-//! * `G_pa(φ)` is the set of entities annotated with **every** direct parent of `φ`.
+//! * `G_pa(φ)` is the set of entities annotated with **at least one** direct parent
+//!   of `φ` (the union, as in Phrank). [`ParentRule::AllParents`] selects the
+//!   intersection instead; see [`ParentRule`].
 //!
 //! IC values are in bits (base-2 logarithm) and are always `>= 0`.
 //!
@@ -51,6 +53,31 @@ use std::marker::PhantomData;
 
 pub struct MarginalIC;
 pub struct ConditionalIC;
+
+/// How [`InformationContent::conditional_ic`] builds the denominator `G_pa(φ)` for
+/// a term with several direct parents. Terms with zero or one parent are not
+/// affected.
+///
+/// Jagadeesh et al. (2019), *Phrank measures phenotype sets similarity to greatly
+/// improve Mendelian diagnostic disease prioritization*, Genet. Med. 21:464–470,
+/// define `|G_pa(φ)|` as "the number of genes associated with any parent
+/// phenotype" (Methods) and write `G_pa(φ) = ⋃_{p ∈ pa(φ)} G_p` (Fig. 1a). The
+/// same paragraph describes `P(φ | pa(φ))` as conditioned on *all* parents being
+/// observed, which reads more naturally as the intersection. The two rules give
+/// different values; only [`AnyParent`](Self::AnyParent) reproduces published
+/// Phrank scores and the authors' `phrank` package.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ParentRule {
+    /// `G_pa(φ) = ∪ G_p`: entities annotated with at least one direct parent.
+    /// The published Phrank definition. Default.
+    #[default]
+    AnyParent,
+    /// `G_pa(φ) = ∩ G_p`: entities annotated with every direct parent, an
+    /// estimate of `P(φ | all parents observed)`. The denominator is never larger
+    /// than with `AnyParent`, so a multi-parent term's IC is never higher.
+    /// Not the published Phrank formula.
+    AllParents,
+}
 
 #[derive(Clone, Debug)]
 pub struct InformationContent<TID, Kind> {
@@ -201,18 +228,21 @@ where
     /// * **Root terms** (no direct parents): `|G|`, i.e. `entities.len()`. For
     ///   roots, conditional and marginal IC coincide.
     /// * **One parent `p`**: `|G_p|`.
-    /// * **Several parents `p₁ … pₖ`**: `|G_p₁ ∩ … ∩ G_pₖ|`, the entities annotated
-    ///   with *all* parents. Using the intersection (not the union) reflects that
-    ///   any entity annotated with `φ` is, by the true-path rule, necessarily
-    ///   annotated with every one of its parents.
+    /// * **Several parents `p₁ … pₖ`**: `|G_p₁ ∪ … ∪ G_pₖ|`, the entities annotated
+    ///   with *at least one* parent, as in Phrank (Jagadeesh et al. 2019, Fig. 1a).
+    ///   Use [`conditional_ic_with_rule`](Self::conditional_ic_with_rule) with
+    ///   [`ParentRule::AllParents`] for the intersection.
     ///
-    /// Because `G_φ ⊆ G_pa(φ)`, the ratio is at most `1` and every value is `>= 0`.
-    /// A value of `0` means `φ` adds no information beyond its parents: every
-    /// entity that has all the parents also has `φ`.
+    /// Because `G_φ ⊆ G_pa(φ)` under either rule, the ratio is at most `1` and
+    /// every value is `>= 0`. A value of `0` means `φ` adds no information beyond
+    /// its parents: every entity counted in the denominator also has `φ`.
     ///
     /// Counting rules for entities (deduplication by ID, entities without
     /// features, omitted unobserved terms) are the same as for
     /// [`marginal_ic`](Self::marginal_ic).
+    ///
+    /// This is [`conditional_ic_with_rule`](Self::conditional_ic_with_rule) with
+    /// [`ParentRule::default()`] (`AnyParent`).
     ///
     /// # Type parameters
     ///
@@ -226,21 +256,40 @@ where
     ///
     /// * Propagates any [`SemperError`] raised by the ontology while resolving
     ///   ancestors or direct parents.
-    /// * Returns [`SemperError::MissingInformationContent`] (carrying the parent's
-    ///   `Debug` representation) if a direct parent of an observed term has no
-    ///   annotated entities. This cannot happen when the ontology's
-    ///   [`GetAncestorIDs`] and [`GetDirectAncestorIDs`] implementations agree,
-    ///   so in practice it signals an inconsistent ontology.
+    /// * Returns [`SemperError::InconsistentOntology`] if a direct parent of an
+    ///   observed term has no annotated entities. This cannot happen when the
+    ///   ontology's [`GetAncestorIDs`] and [`GetDirectAncestorIDs`]
+    ///   implementations agree, so in practice it signals an inconsistent
+    ///   ontology.
     ///
     /// # Complexity
     ///
     /// Each observed term stores the set of entity IDs annotated with it, so
-    /// memory is proportional to the total size of all annotation closures. For
-    /// terms with several parents, the intersection is computed by scanning the
-    /// smallest parent set and probing the others.
+    /// memory is proportional to the total size of all annotation closures.
     pub fn conditional_ic<ID, E, F, O>(
         entities: &[E],
         ontology: &O,
+    ) -> Result<InformationContent<TID, ConditionalIC>, SemperError>
+    where
+        ID: Hash + Eq,
+        TID: Hash + Eq + Clone + Debug,
+        E: GetFeatures<Feature = F> + IdentifyEntity<ID>,
+        F: GetTermID<TID>,
+        O: GetAncestorIDs<TermID = TID> + GetDirectAncestorIDs<TermID = TID>,
+    {
+        Self::conditional_ic_with_rule::<ID, E, F, O>(entities, ontology, ParentRule::default())
+    }
+
+    /// [`conditional_ic`](Self::conditional_ic) with an explicit rule for terms
+    /// with several direct parents; see [`ParentRule`].
+    ///
+    /// For `AllParents`, the intersection is computed by scanning the smallest
+    /// parent set and probing the others; for `AnyParent`, the union is counted
+    /// with a scratch set.
+    pub fn conditional_ic_with_rule<ID, E, F, O>(
+        entities: &[E],
+        ontology: &O,
+        rule: ParentRule,
     ) -> Result<InformationContent<TID, ConditionalIC>, SemperError>
     where
         ID: Hash + Eq,
@@ -295,12 +344,25 @@ where
                 if annotated_entities.len() == 1 {
                     annotated_entities[0].len() as f64
                 } else {
-                    annotated_entities.sort_unstable_by_key(|s| s.len());
-                    let (smallest, rest) = annotated_entities.split_first().unwrap();
-                    smallest
-                        .iter()
-                        .filter(|id| rest.iter().all(|s| s.contains(*id)))
-                        .count() as f64
+                    match rule {
+                        ParentRule::AnyParent => {
+                            let total: usize = annotated_entities.iter().map(|s| s.len()).sum();
+                            let mut union: FoldHashSet<&ID> = FoldHashSet::default();
+                            union.reserve(total);
+                            for s in &annotated_entities {
+                                union.extend(s.iter().copied());
+                            }
+                            union.len() as f64
+                        }
+                        ParentRule::AllParents => {
+                            annotated_entities.sort_unstable_by_key(|s| s.len());
+                            let (smallest, rest) = annotated_entities.split_first().unwrap();
+                            smallest
+                                .iter()
+                                .filter(|id| rest.iter().all(|s| s.contains(*id)))
+                                .count() as f64
+                        }
+                    }
                 }
             };
 
@@ -393,13 +455,42 @@ mod tests {
         assert_ic(&ic, "L", 0.0); // 1 / |K| = 1/1
     }
 
+    fn conditional_with(rule: ParentRule) -> InformationContent<String, ConditionalIC> {
+        InformationContent::<String, ConditionalIC>::conditional_ic_with_rule::<String, _, _, _>(
+            &entities(),
+            &MockOntology::default(),
+            rule,
+        )
+        .unwrap()
+    }
+
     #[test]
-    fn conditional_ic_multiple_parents_use_intersection() {
+    fn conditional_ic_multiple_parents_default_is_union() {
+        // Phrank (Jagadeesh et al. 2019, Fig. 1a): G_pa(φ) = ∪ G_p
         let ic = conditional();
-        // H: D={e1,e4} ∩ E={e1,e2,e4} = {e1,e4}; H={e1} -> 1/2
-        // (union would give 1/3)
+        // H: D={e1,e4} ∪ E={e1,e2,e4} = {e1,e2,e4}; H={e1} -> 1/3
+        assert_ic(&ic, "H", 3.0f64.log2());
+        // I: E ∪ F={e2} ∪ G={e2} = {e1,e2,e4}; I={e2} -> 1/3
+        assert_ic(&ic, "I", 3.0f64.log2());
+        assert_eq!(ParentRule::default(), ParentRule::AnyParent);
+    }
+
+    #[test]
+    fn conditional_ic_multiple_parents_all_parents_rule_uses_intersection() {
+        let ic = conditional_with(ParentRule::AllParents);
+        // H: D ∩ E = {e1,e4}; H={e1} -> 1/2
         assert_ic(&ic, "H", 1.0);
-        // I: E ∩ F={e2} ∩ G={e2} = {e2}; I={e2} -> 1/1
+        // I: E ∩ F ∩ G = {e2}; I={e2} -> 1/1
         assert_ic(&ic, "I", 0.0);
+    }
+
+    #[test]
+    fn conditional_ic_rules_agree_on_roots_and_single_parents() {
+        let any = conditional_with(ParentRule::AnyParent);
+        let all = conditional_with(ParentRule::AllParents);
+        for t in ["A", "B", "C", "D", "E", "F", "G", "K", "L"] {
+            let (a, b) = (any.get(t).unwrap(), all.get(t).unwrap());
+            assert!((a - b).abs() < 1e-12, "{t}: {a} vs {b}");
+        }
     }
 }

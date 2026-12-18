@@ -1,3 +1,18 @@
+//! Phrank: phenotype set similarity after Jagadeesh et al. (2019), *Phrank
+//! measures phenotype sets similarity to greatly improve Mendelian diagnostic
+//! disease prioritization*, Genet. Med. 21:464–470.
+//!
+//! ```text
+//! Phrank(A, B) = Σ_{φ ∈ anc*(A) ∩ anc*(B)} -log2(|G_φ| / |G_pa(φ)|)
+//! ```
+//!
+//! The conditional IC table comes from
+//! [`InformationContent::conditional_ic`](crate::ic::InformationContent::conditional_ic),
+//! whose default [`ParentRule::AnyParent`](crate::ic::ParentRule::AnyParent)
+//! matches the paper. The paper counts genes: to reproduce its scores, build the
+//! IC table from one entity per gene (the union of its diseases' phenotypes) and
+//! score a gene as its best-scoring disease.
+
 use crate::error::SemperError;
 use crate::ic::{ConditionalIC, InformationContent};
 use crate::ontology::traits::GetAncestorIDs;
@@ -129,11 +144,10 @@ where
             .map(|disease| self.close(disease, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
-        let (term_ids, numbers) = numbers.keys_and_values();
-
+        let terms = numbers.terms_by_number();
         let overlap = ClosureOverlap {
-            ic: term_ids.into_iter().map(|term| self.ic.get(term)).collect(),
-            terms: numbers,
+            ic: terms.iter().map(|term| self.ic.get(*term)).collect(),
+            terms,
         };
 
         let csm = CohortSimilarityComputer::new(&overlap);
@@ -170,10 +184,10 @@ where
             .map(|e| self.close(e, &mut numbers, &mut closure_cache))
             .collect::<Result<_, _>>()?;
 
-        let (term_ids, numbers) = numbers.keys_and_values();
+        let terms = numbers.terms_by_number();
         let overlap = ClosureOverlap {
-            ic: term_ids.into_iter().map(|term| self.ic.get(term)).collect(),
-            terms: numbers,
+            ic: terms.iter().map(|term| self.ic.get(*term)).collect(),
+            terms,
         };
 
         let csc = CrossSimilarityComputer::new(&overlap);
@@ -309,5 +323,69 @@ mod tests {
         let closure = phrank.single_closure(terms.as_slice()).unwrap();
 
         assert_eq!(closure, FoldHashSet::from_iter(vec![&"A".to_string()]));
+    }
+}
+
+#[cfg(test)]
+mod cohort_consistency {
+    use super::*;
+    use crate::sim_matrix::SimilarityMatrix;
+    use crate::test_utils::MockOntology;
+    use std::collections::HashMap;
+
+    struct Entity {
+        id: String,
+        features: Vec<String>,
+    }
+    impl IdentifyEntity<String> for Entity {
+        fn entity_id(&self) -> &String {
+            &self.id
+        }
+    }
+    impl GetFeatures for Entity {
+        type Feature = String;
+        fn features(&self) -> &[String] {
+            &self.features
+        }
+    }
+
+    // Cohort and cross matrices must agree with pair_similarity. Distinct IC per
+    // term, so a term picking up another term's IC changes the score.
+    #[test]
+    fn matrices_match_pair_similarity() {
+        let mut ic = InformationContent::new(HashMap::<String, f64>::new());
+        for (i, t) in ["A", "B", "C", "E", "F", "G", "I"].iter().enumerate() {
+            ic.set(*t, (1 + i * i) as f64);
+        }
+        let p = Phrank::new(MockOntology::default(), ic);
+        let e = |id: &str, f: &[&str]| Entity {
+            id: id.into(),
+            features: f.iter().map(|s| s.to_string()).collect(),
+        };
+        let cohort = vec![e("x", &["I"]), e("y", &["F", "G"]), e("z", &["C", "E"])];
+
+        let m = p.cohort_similarity(&cohort).unwrap();
+        let r = p.cross_similarity(&cohort, &cohort).unwrap();
+        for (i, a) in cohort.iter().enumerate() {
+            for (j, b) in cohort.iter().enumerate() {
+                let expected = p.pair_similarity(&a.features, &b.features).unwrap();
+                // CohortSimilarityComputer leaves the diagonal at 0.0.
+                let expected_cohort = if i == j { 0.0 } else { expected };
+                assert_eq!(
+                    m.get(&a.id, &b.id).unwrap(),
+                    expected_cohort,
+                    "cohort {} {}",
+                    a.id,
+                    b.id
+                );
+                assert_eq!(
+                    r.get(&a.id, &b.id).unwrap(),
+                    expected,
+                    "cross {} {}",
+                    a.id,
+                    b.id
+                );
+            }
+        }
     }
 }
