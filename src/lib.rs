@@ -1,6 +1,7 @@
 pub mod error;
 pub mod ontology;
 pub mod phrank;
+pub mod setsim;
 pub mod sim_matrix;
 #[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]

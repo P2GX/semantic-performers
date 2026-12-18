@@ -18,6 +18,7 @@ phenopackets = { version = "0.2.2-post2", optional = true }
 
 [dev-dependencies]
 semper = { path = ".", features = ["test-utils"] }
+serde_json = "1"
 
 [features]
 phenopackets = ["dep:phenopackets"]
