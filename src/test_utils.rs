@@ -51,7 +51,7 @@ const LETTER_EDGES: &[(&str, &str)] = &[
 const LETTER_ISOLATED: &[&str] = &["M"];
 
 #[derive(Debug, Clone)]
-pub(crate) struct MockOntology {
+pub struct MockOntology {
     terms: BTreeSet<String>,
     parents: HashMap<String, Vec<String>>,
     children: HashMap<String, Vec<String>>,
@@ -146,7 +146,7 @@ impl GetDirectAncestorIDs for MockOntology {
 }
 
 #[derive(Default)]
-pub(crate) struct CountingOntology {
+pub struct CountingOntology {
     inner: MockOntology,
     pub calls: Cell<usize>,
 }
@@ -169,7 +169,7 @@ impl GetTermID<String> for String {
     }
 }
 
-pub(crate) struct LenSim;
+pub struct LenSim;
 
 impl PairSimilarity<String> for LenSim {
     fn pair_similarity(&self, a: &[String], b: &[String]) -> Result<f64, SemperError> {
@@ -177,7 +177,7 @@ impl PairSimilarity<String> for LenSim {
     }
 }
 
-pub(crate) struct ConstSim(pub f64);
+pub struct ConstSim(pub f64);
 
 impl PairSimilarity<String> for ConstSim {
     fn pair_similarity(&self, _: &[String], _: &[String]) -> Result<f64, SemperError> {
@@ -186,7 +186,7 @@ impl PairSimilarity<String> for ConstSim {
 }
 
 #[derive(Default)]
-pub(crate) struct CountingSim {
+pub struct CountingSim {
     pub calls: AtomicUsize,
 }
 

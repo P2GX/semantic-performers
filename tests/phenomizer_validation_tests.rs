@@ -7,8 +7,10 @@
 
 use semper::entity::Entity;
 use semper::ic::{InformationContent, MarginalIC};
+use semper::ontology::traits::GetAncestorIDs;
 use semper::phenomizer::Phenomizer;
 use semper::sim_matrix::SimilarityMatrix;
+use semper::test_utils::MockOntology;
 use semper::traits::{
     CohortSimilarity, CrossSimilarity, GetFeatures, IdentifyEntity, PairSimilarity,
 };
