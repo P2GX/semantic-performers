@@ -154,6 +154,35 @@ where
         self.inner.insert(key.into(), value);
     }
 
+    /// Number of terms with a value.
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    /// `true` if no term has a value.
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    /// `true` if `term_id` has a value.
+    pub fn contains<Q>(&self, term_id: &Q) -> bool
+    where
+        TID: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        self.inner.contains_key(term_id)
+    }
+
+    /// Iterates over `(term, ic)` pairs, in no particular order.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&TID, f64)> + '_ {
+        self.inner.iter().map(|(t, &v)| (t, v))
+    }
+
+    /// Iterates over the terms with a value, in no particular order.
+    pub fn term_ids(&self) -> impl ExactSizeIterator<Item = &TID> + '_ {
+        self.inner.keys()
+    }
+
     /// Computes marginal information content from an annotated corpus.
     ///
     /// For every term `φ` reached by at least one entity's annotation closure:
@@ -527,6 +556,31 @@ mod tests {
         assert_ic(&ic, "H", 2.0); // e1 -> 1/4
         assert_ic(&ic, "K", 2.0); // second component, e3 -> 1/4
         assert_ic(&ic, "L", 2.0);
+    }
+
+    #[test]
+    fn accessors_list_every_term_once() {
+        let ic = marginal();
+        // Every term reached by e1..e4: A..I via H, I, D, E; K, L via L.
+        let mut terms: Vec<&str> = ic.term_ids().map(String::as_str).collect();
+        terms.sort_unstable();
+        assert_eq!(
+            terms,
+            ["A", "B", "C", "D", "E", "F", "G", "H", "I", "K", "L"]
+        );
+        assert_eq!(ic.len(), terms.len());
+        assert_eq!(ic.iter().len(), ic.len());
+        assert!(!ic.is_empty());
+        assert!(ic.contains("H"));
+        assert!(!ic.contains("J"));
+        for (t, v) in ic.iter() {
+            assert_eq!(ic.get(t), Some(v));
+        }
+
+        let empty = InformationContent::<String, MarginalIC>::new([]);
+        assert!(empty.is_empty());
+        assert_eq!(empty.len(), 0);
+        assert_eq!(empty.iter().count(), 0);
     }
 
     #[test]
