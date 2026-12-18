@@ -27,4 +27,18 @@ impl<'t, TID: Eq + Hash> TermNumbers<'t, TID> {
     pub fn keys_and_values(&self) -> (Vec<&'t TID>, Vec<&u32>) {
         self.term_to_id.iter().unzip()
     }
+
+    /// Term IDs indexed by their number: `terms_by_number()[n]` is the term that
+    /// [`number`](Self::number) mapped to `n`. Unlike [`keys_and_values`](Self::keys_and_values),
+    /// whose order follows the hash map, this can be indexed directly.
+    pub fn terms_by_number(&self) -> Vec<&'t TID> {
+        let mut terms: Vec<Option<&'t TID>> = vec![None; self.term_count as usize];
+        for (&term, &n) in &self.term_to_id {
+            terms[n as usize] = Some(term);
+        }
+        terms
+            .into_iter()
+            .map(|t| t.expect("term numbers are dense"))
+            .collect()
+    }
 }

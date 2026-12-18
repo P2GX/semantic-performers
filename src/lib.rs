@@ -8,5 +8,6 @@ pub mod traits;
 
 pub mod entity;
 pub mod ic;
+pub mod phenomizer;
 pub mod phenopacket_support;
 pub(crate) mod utils;
